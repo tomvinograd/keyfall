@@ -1,0 +1,21 @@
+// The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
+const { listen, makeMap, LEVELS, SAME } = require('../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
+const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
+for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
+  const d = demoTune(22050, bpm), t0 = performance.now(), L = listen(d.x), ms = performance.now() - t0;
+  const r = L.bpm / bpm; check(bpm + ' bpm: tempo', [0.5, 1, 2].some((k) => Math.abs(r / k - 1) < 0.02), L.bpm.toFixed(1) + `, ${ms.toFixed(0)} ms`);
+  const grid = d.beat / 4;
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), off = m.map((n) => { const g = (n.t - d.start) / grid; return (g - Math.round(g)) * grid * 1000; }), mean = off.reduce((a, b) => a + b, 0) / off.length;
+    const near = off.filter((o) => Math.abs(o) < 25).length / off.length, real = m.filter((n) => d.times.some((t) => Math.abs(t - n.t) < 0.03)).length / m.length;
+    check(`  ${lv}: tiles on real notes, in time`, near > 0.95 && real > 0.95 && Math.abs(mean) < 6, `${m.length} tiles, ${(m.length / L.dur).toFixed(1)}/s, mean ${mean.toFixed(1)} ms, near ${(near * 100).toFixed(0)}%, real ${(real * 100).toFixed(0)}%, long ${m.filter((n) => n.len).length}, columns ${[0, 1, 2, 3].map((c) => m.filter((n) => n.c === c).length)}`);
+    let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + SAME - 1e-6) clash++; }
+    check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
+  }
+}
+if (only === 'odd') for (const [t, x] of [['silence', new Float32Array(22050 * 10)], ['empty', new Float32Array(10)], ['a steady hum', Float32Array.from({ length: 22050 * 12 }, (_, i) => Math.sin(i / 20) * 0.3)]]) {
+  const L = listen(x); check(t + ' does not break it', Object.keys(LEVELS).every((l) => Array.isArray(makeMap(L, l))));
+}
+process.exit(bad ? 1 : 0);

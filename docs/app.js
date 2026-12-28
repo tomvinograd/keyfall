@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 10, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 11, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 

@@ -25,7 +25,7 @@ function sync(hard) {
 }
 function reset(o, notes) {
   Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9 }, o); setNotes(notes);
-  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line'; hud(); fit(); return G.mine;
+  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0, room: 9 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
@@ -55,11 +55,22 @@ function judge(i, n, c) {
   G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
 }
 function down(c, t) {
-  if (!G.run) return; G.flash[c] = performance.now(); let n = null;
+  if (!G.run) return null; G.flash[c] = performance.now(); let n = null;
   for (let i = G.first; i < G.notes.length; i++) { const o = G.notes[i]; if (o.t > t + LATE) break; if (o.c === c && !o.hit && Math.abs(o.t - t) <= LATE) { n = o; break; } }
-  if (!n) { if (t > G.notes[0]?.t - 0.5 && !(G.held[c])) { G.combo = 0; hud(); } return; }   // a tap with no tile only ends the row
-  const e = t - n.t; n.hit = 1; G.errs.push(e); judge(HIT.findIndex((h) => Math.abs(e) <= h[0]), n, c); if (n.len) { G.held[c] = n; n.from = Math.max(t, n.t); }
+  if (!n) { if (t > G.notes[0]?.t - 0.5 && !(G.held[c])) { G.combo = 0; hud(); } return null; }   // a tap with no tile only ends the row
+  G.errs.push(t - n.t); click(n, t); return n;
+}
+function click(n, t) {
+  const c = n.c, e = t - n.t; n.hit = 1; judge(HIT.findIndex((h) => Math.abs(e) <= h[0]), n, c); if (n.len) { G.held[c] = n; n.from = Math.max(t, n.t); }
   if (G.errs.length > 2) el('hint').hidden = true;
+}
+// A swipe: the finger slides into column c. A tile there that comes right after the finger's last one is clicked too, when it reaches the line,
+// also if the finger is gone by then. One direction only, so rubbing the screen does not play the song.
+const NEAR = 0.32;
+function slide(f, c, dir, t) {
+  if (!G.run || (f.dir && f.dir !== dir)) return;
+  const n = G.notes.slice(G.first).find((o) => o.c === c && !o.hit && !o.swiped && o.t >= t - LATE); if (!n || n.t > f.t + NEAR) return;
+  f.dir = dir; f.t = n.t; n.swiped = true; if (t >= n.t) { G.flash[c] = performance.now(); click(n, t); }
 }
 function up(c, t) {
   const n = G.held[c]; if (!n) return; G.held[c] = null; n.hit = 2;
@@ -71,7 +82,9 @@ function hud() { el('score').textContent = G.score.toLocaleString('en'); const s
 function frame() {
   if (!G.run) return; sync(); const t = G.now = timeAt(performance.now());
   while (G.first < G.notes.length && (G.notes[G.first].hit === 2 || G.notes[G.first].hit === 3 || (G.notes[G.first].hit === 1 && !G.notes[G.first].len))) G.first++;
-  for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i]; if (n.t > t - LATE) break; if (!n.hit) { n.hit = 3; judge(3, n, n.c); } }
+  for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i]; if (n.t > t) break;
+    if (n.swiped && !n.hit) { G.flash[n.c] = performance.now(); click(n, n.t); if (n.len && !touched(n.c)) up(n.c, n.t); }
+    if (!n.hit && n.t <= t - LATE) { n.hit = 3; judge(3, n, n.c); } }
   if (G.errs.length > 2 || G.tally[3] > 2) el('hint').hidden = true;
   G.held.forEach((n, c) => { if (n && t >= n.t + n.len) up(c, t); });
   el('bar').value = Math.max(0, Math.min(1, t / G.dur)); draw(t);
@@ -95,7 +108,7 @@ function draw(t) {
       if (n.hit === 1) { g.fillStyle = 'rgba(255,255,255,.35)'; box(x - 3, a - 3, ww + 6, low - a + 6, 15); }
       g.fillStyle = n.hit >= 2 ? 'rgba(10,14,22,.3)' : '#0a0e16'; box(x, a, ww, low - a, 12); if (n.hit >= 2) continue;
       g.fillStyle = `hsl(${h + 45} 90% 72%)`; box(x + ww / 2 - 3, a + 14, 6, low - a - 14 - (n.hit ? 0 : th / 2), 3); if (!n.hit) { g.beginPath(); g.arc(x + ww / 2, b - th / 2, Math.min(11, ww * 0.14), 0, 7); g.fill(); }
-    } else if (n.hit !== 1) { g.fillStyle = n.hit === 3 ? 'rgba(255,72,72,.6)' : '#0a0e16'; box(x, b - th, ww, th, 12); if (!n.hit) { g.fillStyle = 'rgba(255,255,255,.2)'; box(x + 9, b - th + 7, ww - 18, 3, 2); } }
+    } else if (n.hit !== 1) { g.fillStyle = n.hit === 3 ? 'rgba(255,72,72,.6)' : '#0a0e16'; box(x, b - th, ww, th, 12); if (!n.hit) { g.fillStyle = n.swiped ? '#ffe07a' : 'rgba(255,255,255,.2)'; box(x + 9, b - th + 7, ww - 18, 3, 2); } }
   }
   const top = g.createLinearGradient(0, 0, 0, 92); top.addColorStop(0, `hsl(${h} 62% 16%)`); top.addColorStop(0.62, `hsl(${h} 62% 18% / .94)`); top.addColorStop(1, `hsl(${h} 62% 20% / 0)`); g.fillStyle = top; g.fillRect(0, 0, W, 92);   // tiles come out from under the score
   G.bits = G.bits.filter((p) => now - p.at < 520); g.fillStyle = '#fff';
@@ -108,9 +121,13 @@ function draw(t) {
 
 // taps: the time of the touch itself, not the time the page got to it
 const touchAt = (e) => { const p = performance.now(), s = e.timeStamp; return timeAt(s > 0 && s <= p && p - s < 200 ? s : p); };
-const fingers = new Map();
-board.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = board.getBoundingClientRect(), c = Math.max(0, Math.min(3, Math.floor((e.clientX - r.left) / r.width * 4))); fingers.set(e.pointerId, c); if (G.run) down(c, touchAt(e)); });
-const lift = (e) => { const c = fingers.get(e.pointerId); if (c === undefined) return; fingers.delete(e.pointerId); if (G.run && ![...fingers.values()].includes(c)) up(c, touchAt(e)); };
+const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, t: its last tile, dir: where it swipes }
+board.addEventListener('pointerdown', (e) => { e.preventDefault(); const c = Math.max(0, Math.min(3, Math.floor(across(e)))), t = touchAt(e), n = down(c, t); fingers.set(e.pointerId, { c, t: n ? n.t : t, dir: 0 }); });
+board.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId); if (!f || G.held[f.c]) return; const x = across(e), t = touchAt(e);   // a finger that holds a long tile keeps it
+  while (f.c < 3 && x > f.c + 1.1) slide(f, ++f.c, 1, t); while (f.c > 0 && x < f.c - 0.1) slide(f, --f.c, -1, t);
+});
+const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (G.run && !touched(f.c)) up(f.c, touchAt(e)); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift); board.addEventListener('contextmenu', (e) => e.preventDefault());
 board.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 addEventListener('keydown', (e) => { if (!G.on || e.repeat) return; if (e.key === 'Escape') { if (el('paused').hidden) pauseGame(); else resumeGame(); return; } const c = KEYS.indexOf(e.key.toLowerCase()); if (c >= 0 && G.run) down(c, touchAt(e)); });

@@ -24,7 +24,7 @@ function stretch(b, dur) {   // the beats, carried on to both ends of the song
 function closeEditor() {
   halt(); keepMap(); $('begin').close(); const { me } = E; if (cur !== me) return; const has = !!E.notes.length;
   if (has) me.maps.mine = E.notes; else delete me.maps.mine;
-  if (E.changed) { delete S.best[me.s.id + '/mine']; me.s.mine = has; save(); } if (has && E.changed) level = 'mine'; go('song'); levels();
+  if (E.changed) { delete S.best[me.s.id + '/mine']; if (S.won) delete S.won[me.s.id + '/mine']; me.s.mine = has; save(); } if (has && E.changed) level = 'mine'; go('song'); levels();
 }
 $('editDone').onclick = closeEditor;
 let writing = Promise.resolve();

@@ -39,15 +39,15 @@ function sync(hard) {
   if (hard || Math.abs(d) > 0.06) { G.a = real; G.b = p; } else G.a += d * 0.08;
 }
 function reset(o, notes) {
-  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pluck: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] || closest(notes); setNotes(notes);
+  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pluck: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] / (G.slow || 1) || closest(notes); setNotes(notes);
   el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').className = ''; el('hint').textContent = 'Tap when the light in a tile is on the line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0) + (n.path ? n.path.length * TURN : 0) + (n.flick ? FLICK : 0), 0);
 }
 
-async function startGame({ buffer, notes, level, offset, hue, onEnd, from = 0 }) {   // from = a try-out in the middle of the song
-  const c = sound(); stopGame(); const mine = reset({ level, offset, hue, onEnd, dur: buffer.duration, wave: buffer.getChannelData(0), rate: buffer.sampleRate || 22050 }, notes); dress();
+async function startGame({ buffer, notes, level, offset, hue, onEnd, from = 0, slow = 1 }) {   // from = a try-out in the middle of the song; slow = sound and tiles are already that much slower (practice)
+  const c = sound(); stopGame(); const mine = reset({ level, offset, hue, onEnd, slow, dur: buffer.duration, wave: buffer.getChannelData(0), rate: buffer.sampleRate || 22050 }, notes); dress();
   await c.resume(); if (G.mine !== mine) return;
   G.src = c.createBufferSource(); G.src.buffer = buffer; G.src.connect(c.destination);
   const when = c.currentTime + Math.max(1.2, 2.4 - (notes[0] ? notes[0].t - from : 0)); G.start = when - from; G.src.start(when, from); go2();
@@ -62,10 +62,10 @@ async function resumeGame() {
   el('count').hidden = true;
   await ctx.resume(); if (G.counting !== me || !G.on) return; G.counting = null; go2();
 }
-function finish() { G.flicks.forEach(unflicked); const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs }; stopGame(); done(r); }
+function finish() { G.flicks.forEach(unflicked); const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs, missed: G.notes.filter((n) => n.hit === 3).map((n) => n.t) }; stopGame(); done(r); }
 
 // A tile can be hit for as long as it touches the line on the screen, a long one until its end
-const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(G.level === 'mine' ? 12 : 34, Math.min(tallest(), G.apart * speed() - 6));   // one height for all
+const speed = () => H * LINE / FALL[G.level] * G.fast * (G.slow || 1), tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(G.level === 'mine' ? 12 : 34, Math.min(tallest(), G.apart * speed() - 6));   // one height for all
 const reachOf = (n) => Math.max(LATE, (tileH() / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
 const band = () => Math.max(6, Math.min(tileH() - 12, 2 * HIT[0][0] * speed()));   // the light in a tile: it lies on the line exactly as long as a tap is Perfect
 function judge(i, n, c, e = 0) {

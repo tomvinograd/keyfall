@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 32, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 34, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -27,8 +27,8 @@ function go(s) { if (at() === 'home' && s !== 'home') history.pushState(1, ''); 
 const home = () => { if (history.state === 1) history.back(); else { leave(); go('home'); } };
 const tint = (e, h) => { e.style.setProperty('--h', h); e.style.setProperty('--r', dusk(h)); }, paint = (s) => tint(document.documentElement, hueOf(s || S.songs[0] || DEMO));   // the home screen has the colour of the last song
 const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 200 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
-function leave() { trial = null; paint(); stopGame(); if (ctx) ctx.suspend(); want = null; }
-addEventListener('popstate', () => { if (at() === 'edit') { history.pushState(1, ''); closeEditor(); } else if (at() === 'game' && trial !== null && !$('paused').hidden) { history.pushState(1, ''); tried(); } else if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
+function leave() { trial = drill = null; paint(); stopGame(); if (ctx) ctx.suspend(); want = null; }
+addEventListener('popstate', () => { if (at() === 'edit') { history.pushState(1, ''); closeEditor(); } else if (at() === 'practice') { history.pushState(1, ''); go('song'); } else if (at() === 'game' && drill && (!G.on || !$('paused').hidden)) { history.pushState(1, ''); drilled(); } else if (at() === 'game' && trial !== null && !$('paused').hidden) { history.pushState(1, ''); tried(); } else if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = home));
 const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
 
@@ -101,7 +101,7 @@ const fromPhone = {
 };
 
 // ---- the song page: get the sound, make the maps
-const TILES = 9;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
+const TILES = 10;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
 let cur = null, want = null, level = S.level;
 // Making the tiles goes on when you leave the song, and is kept, so it happens once for each song. Opening it again meanwhile waits for the same work.
 const making = new Map();
@@ -150,7 +150,7 @@ async function openSong(s, file, D) {   // D = a friend's challenge to play on i
     if (m.maps.hard.length < 8) throw new Error('quiet');
     const own = await db('readonly', (t) => t.get('mine:' + s.id)).catch(() => null);
     const M = { maps: { ...m.maps, ...(own && { mine: own.notes }) } }, note = D ? await joinDare(D, s, M, buf.duration) : '';
-    if (want === me) { cur = { s, buf, maps: M.maps, beats: m.beats, D: note === null ? null : D }; level = cur.D ? dareLevel(D) : own && s.mine ? 'mine' : S.level; say('songMsg', note === null ? `This is not the recording that ${D.n} played, so the challenge cannot start on it.` : note ? note : m.lost ? 'The tiles could not be kept on this device, so they will be made again next time.' : ''); levels(); $('play').disabled = $('toEdit').disabled = false; }
+    if (want === me) { cur = { s, buf, maps: M.maps, beats: m.beats, D: note === null ? null : D }; level = cur.D ? dareLevel(D) : own && s.mine ? 'mine' : S.level; say('songMsg', note === null ? `This is not the recording that ${D.n} played, so the challenge cannot start on it.` : note ? note : m.lost ? 'The tiles could not be kept on this device, so they will be made again next time.' : ''); levels(); $('play').disabled = $('toEdit').disabled = $('toDrill').disabled = false; }
     if (file) { try { await db('readwrite', (t) => t.put(file, s.id)); lasting(); } catch { if (want === me) say('songMsg', 'You can play it now, but there was no room to keep the file for next time.'); return; } }
     if (want !== me && !file) return; S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo'; else if (at() === 'home') songsList();
   } catch (e) {
@@ -161,7 +161,7 @@ async function openSong(s, file, D) {   // D = a friend's challenge to play on i
 function levels() {
   const own = !!(cur && cur.maps && cur.maps.mine), D = cur && cur.D, theirs = !!(cur && cur.maps && cur.maps.dare); if ((level === 'mine' && !own) || (level === 'dare' && !theirs)) level = S.level; $('toEdit').textContent = own ? 'Edit my map' : 'Make my own map'; document.querySelector('[data-l=mine]').hidden = !own; { const b = document.querySelector('[data-l=dare]'); b.hidden = !theirs; if (theirs) b.firstChild.textContent = LV.dare = dareName(D); }
   $('sendMap').hidden = !(own && level === 'mine'); { const on = D && level === dareLevel(D); $('beat').hidden = !(on && D.s); if (on && D.s) $('beat').textContent = `Beat ${D.n}: ${D.s.toLocaleString('en')} points`; }
-  document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[keyOf(l)]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps && cur.maps[l] ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = l; if (SCALES.includes(l)) S.level = l; if (cur && l !== 'dare') cur.s.mine = l === 'mine'; save(); levels(); }; });
+  document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[keyOf(l)]; b.setAttribute('aria-checked', l === level); b.querySelectorAll('.mark').forEach((e) => e.remove()); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps && cur.maps[l] ? cur.maps[l].length + ' tiles' : ''; if (cur && S.won && S.won[keyOf(l)]) b.append(markOf(keyOf(l))); b.onclick = () => { level = l; if (SCALES.includes(l)) S.level = l; if (cur && l !== 'dare') cur.s.mine = l === 'mine'; save(); levels(); }; });
 }
 const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
 const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
@@ -172,26 +172,27 @@ document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))
 G.knows = { slide: !!S.slides, flick: !!S.flicks }; G.learnt = (k) => { S[k + 's'] = true; save(); };   // the first slide and the first flick are explained
 const shake = () => { G.buzz = S.buzz; $('shake').querySelector('b').textContent = S.buzz ? 'on' : 'off'; $('shake').querySelector('button').textContent = S.buzz ? 'Turn off' : 'Turn on'; };
 $('shake').querySelector('button').onclick = () => { S.buzz = !S.buzz; save(); shake(); buzz(30); }; $('shake').hidden = !navigator.vibrate; shake();
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) { delete S.best[s.id + '/' + l]; for (const q of [S.slips, S.won]) if (q) delete q[s.id + '/' + l]; } save(); if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level: level === 'dare' ? 'mine' : level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
-$('play').onclick = $('again').onclick = play; $('again1').onclick = () => (trial === null ? play() : tryOut()); $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = () => (trial === null ? home() : tried()); $('done').onclick = home;
+$('play').onclick = $('again').onclick = play; $('again1').onclick = () => (drill ? startRound() : trial === null ? play() : tryOut()); $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = () => (drill ? drilled() : trial === null ? home() : tried()); $('done').onclick = home;
 function countUp(to) {   // the score runs up to its number, then lands
   const e = $('endScore'), me = (e.me = Symbol()), t0 = performance.now(), show = (n) => (e.textContent = n.toLocaleString('en')); e.classList.remove('done'); if (calm) { show(to); return; }
   const step = () => { if (e.me !== me) return; const p = Math.min(1, (performance.now() - t0) / 1000); show(Math.round(to * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(step); else { e.classList.add('done'); buzz(20); } }; step();
 }
 function result(r) {
   const k = keyOf(level), old = S.best[k] || 0, all = r.tally[3] === 0, n = STARS.filter((x) => r.share >= x).length;
-  if (r.score > old) { S.best[k] = r.score; save(); }
+  if (r.score > old) { S.best[k] = r.score; save(); } const medal = wonNow(k, n, r.tally), gold = all && r.tally[0] > 0 && !r.tally[1] && !r.tally[2];
   $('endSong').textContent = `${cur.s.title}, ${LV[level]}`; countUp(r.score);
   $('stars').replaceChildren(...[0, 1, 2].map((i) => { const e = document.createElement('i'); if (i < n) e.className = 'on'; return e; })); $('stars').setAttribute('aria-label', n + ' of 3 stars');
-  $('best').textContent = all ? 'Every tile hit!' : r.score > old ? (old ? 'New best score' : '') : 'Best ' + old.toLocaleString('en');
+  $('best').className = gold ? 'gold' : all ? 'full' : ''; $('best').textContent = gold ? `Every tile Perfect!${medal ? ' New medal' : ''}` : all ? `Every tile hit!${medal ? ' New medal' : ''}` : r.score > old ? (old ? 'New best score' : '') : 'Best ' + old.toLocaleString('en');
   const D = dared(); $('versus').hidden = !(D && D.s); if (D) { if (D.s) $('versus').textContent = r.score > D.s ? `You beat ${D.n} by ${(r.score - D.s).toLocaleString('en')} points!` : r.score === D.s ? `The same score as ${D.n}!` : `${D.n} is ${(D.s - r.score).toLocaleString('en')} points ahead`; D.mine = Math.max(D.mine || 0, r.score); save(); }
   $('challenge').textContent = D && D.s ? 'Send your score back' : 'Challenge a friend'; { const c = dareOf(r.score); $('challenge').hidden = !r.score; $('challenge').onclick = () => askName(c); }
   $('tally').replaceChildren(...['Perfect', 'Great', 'Good', 'Missed'].map((t, i) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = r.tally[i]; d.append(a, b); return d; }));
   const e = [...r.errs].sort((a, b) => a - b), mid = e.length ? Math.round(e[e.length >> 1] * 1000) : 0, show = e.length >= 15 && Math.abs(mid) >= 20;   // always early or late = the sound's delay, not the player
   $('late').hidden = !show; if (show) { $('late').firstElementChild.textContent = `Your taps were usually ${Math.abs(mid)} ms ${mid > 0 ? 'late' : 'early'}.`; $('late').lastElementChild.onclick = () => { nudge(mid); $('late').hidden = true; }; }
+  { const i = hardest(r.missed); $('drillHard').hidden = i < 0; $('drillHard').onclick = () => practise(i, 0); }
   go('end'); if (ctx) ctx.suspend(); fresh();
 }
 

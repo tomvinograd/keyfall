@@ -32,7 +32,7 @@
   <div id="loading" class="msg" hidden><p role="status"></p><button class="small">Cancel</button></div>
   <div id="ng" hidden><p>Download the song on Newgrounds, then play it here.</p><a id="ngGo" class="btn" target="_blank" rel="noopener">1. Download on Newgrounds</a><button id="ngFile">2. Open the downloaded file</button><p id="ngShare" class="dim" hidden>With Keyfall installed you can also tap Share on the downloaded file and pick Keyfall.</p></div>
   <section id="daresHome" hidden><h2>Challenges</h2><ul id="dares"></ul></section>
-  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button></section>
+  <section id="mine"><div class="head"><h2>Your songs</h2><button id="toGoals" class="small">Goals</button></div><ul id="songs"></ul><button id="pick">Open a music file</button></section>
   <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
   <footer><button id="about" class="link">About and privacy</button><button id="ver" class="link"></button></footer>
 </main>
@@ -51,9 +51,23 @@
   </div>
   <p id="beat" hidden></p>
   <button id="play" class="main big" disabled>Play</button>
-  <div id="more"><button id="toEdit" disabled>Make my own map</button><button id="sendMap" hidden>Send my map</button></div>
+  <div id="more"><button id="toDrill" disabled>Practice</button><button id="toEdit" disabled>Make my own map</button><button id="sendMap" hidden>Send my map</button></div>
   <div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div>
   <p class="dim">Tiles come after the sound? Tap Earlier.</p>
+</main>
+<main id="goals">
+  <header><button class="back small">Back</button></header>
+  <h1>Goals</h1>
+  <dl id="goalSum"><div><dt>Every tile hit</dt><dd id="goalFull" class="full"></dd></div><div><dt>Every tile Perfect</dt><dd id="goalGold" class="gold"></dd></div></dl>
+  <ul id="goalRows"></ul>
+</main>
+<main id="practice">
+  <header><button id="drillBack" class="small">Back</button></header>
+  <h1>Practice</h1><p id="drillSong" class="dim"></p>
+  <div id="speeds" role="radiogroup" aria-label="Speed"><button role="radio">Slow</button><button role="radio">Medium</button><button role="radio">Full speed</button></div>
+  <p id="drillMsg" class="msg" role="status" hidden></p>
+  <p>Which part?</p>
+  <ul id="parts"></ul>
 </main>
 <main id="game">
   <div id="field">
@@ -78,7 +92,7 @@
   <p id="endScore"></p><p id="best"></p><p id="versus" hidden></p>
   <dl id="tally"></dl>
   <div id="late" hidden><p></p><button class="small">Adjust the timing</button></div>
-  <button id="again" class="main big">Play again</button><button id="challenge" class="big">Challenge a friend</button><button id="done" class="big">Choose another song</button>
+  <button id="again" class="main big">Play again</button><div class="two"><button id="drillHard" hidden>Practice the hard part</button><button id="challenge">Challenge a friend</button></div><button id="done" class="big">Choose another song</button>
 </main>
 <dialog id="begin"><h2>Start your map from</h2><div><button data-from="" class="main">An empty map</button><button data-from="easy">The Easy tiles</button><button data-from="normal">The Normal tiles</button><button data-from="hard">The Hard tiles</button><button data-from="extreme">The Extreme tiles</button><button id="beginCancel">Cancel</button></div></dialog>
 <dialog id="who"><form id="whoForm"><h2><label for="name">Your name</label></h2><div class="row"><input id="name" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="send"></div><p id="whoText"></p><p id="whoSong">They need the same music file, so tell them where you got it.</p><p id="whoMsg" class="msg" role="status" hidden></p><button id="whoSend" class="main big">Send</button><button type="button" id="whoNo" class="big">Close</button></form></dialog>
@@ -93,6 +107,8 @@
 <script src="scene.js"></script>
 <script src="app.js"></script>
 <script src="edit.js"></script>
+<script src="practice.js"></script>
+<script src="goals.js"></script>
 <script src="dare.js"></script>
 </body>
 </html>

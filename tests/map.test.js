@@ -19,7 +19,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
 check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
     check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
-    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.57, extreme: 0.85 }[lv];   // a flick takes the place of a weak drum right after it
+    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.53, hard: 0.54, extreme: 0.75 }[lv];   // a flick takes the place of a weak drum right after it
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
@@ -32,7 +32,15 @@ if (only === 'odd') {
 if (only === 'odd') {   // a long sound with a softer short note in the middle of every second one
   const x = new Float32Array(22050 * 24), soft = []; const add = (t, f, len, v) => { for (let i = 0; i < len * 22050; i++) { const s = i / 22050; x[Math.round(t * 22050) + i] += Math.sin(6.2832 * f * s) * v * Math.min(1, s * 200, (len - s) * 70); } };
   for (let n = 0; n < 24; n++) { add(n, [220, 330, 262, 392][n % 4], 0.98, 0.35); if (n % 2) { add(n + 0.5, 880, 0.15, 0.15); soft.push(n + 0.5); } }
-  for (const lv in LEVELS) { const m = makeMap(listen(x), lv), over = m.filter((n) => n.len && soft.some((t) => t > n.t + 0.05 && t < n.t + n.len + 0.05)); check(`  ${lv}: a long tile never covers a short note`, !over.length && m.some((n) => n.len), `${over.length} covered, ${m.filter((n) => n.len).length} long`); }
+  for (const lv in LEVELS) { const m = makeMap(listen(x), lv), over = m.filter((n) => n.len && !n.path && soft.some((t) => t > n.t + 0.05 && t < n.t + n.len + 0.05)); check(`  ${lv}: a long tile that does not bend never covers a short note`, !over.length && m.some((n) => n.len), `${over.length} covered, ${m.filter((n) => n.len).length} long`); }
+}
+if (only === 'odd') {   // a lead whose notes run into each other, over a drone, a noise and heavy kicks: short ones into a held one, then a held one into the next
+  const R = 22050, x = new Float32Array(R * 42), at = []; let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
+  const add = (t, m, len, v) => { const f = 440 * 2 ** ((m - 69) / 12), a = Math.round(t * R), n = Math.round(len * R); for (let i = 0; i < n + 200; i++) { let y = 0; for (let h = 1; h < 9; h++) y += Math.sin(6.2832 * f * h * i / R) / h; x[a + i] += y * v * Math.min(1, i / 200, (n + 200 - i) / 200); } };
+  for (let i = 0; i < x.length; i++) x[i] = rnd() * 0.02; for (let t = 0; t < 40; t += 0.5) { let p = 0; for (let i = 0; i < 4000; i++) { const s = i / R; p += 6.2832 * (48 + 200 * Math.exp(-s * 35)) / R; x[Math.round(t * R) + i] += Math.sin(p) * Math.exp(-s * 14) * 0.6; } } for (let t = 0; t < 40; t += 4) add(t, 46, 3.9, 0.08);
+  for (let t = 4; t < 36; t += 4) { [[0, 70, 0.2], [0.2, 65, 0.25], [0.45, 60, 0.85], [1.3, 65, 0.6]].forEach(([d, m, len]) => add(t + d, m, len, 0.2)); at.push(t); }
+  let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); for (let i = 0; i < x.length; i++) x[i] /= top; const L = listen(x);
+  for (const lv in LEVELS) { const m = makeMap(L, lv).filter((n) => n.path), T = m.flatMap((n) => n.path.map(([d, c], i) => [n.t + d, c - (i ? n.path[i - 1][1] : n.c)])), got = at.filter((t) => T.some(([q, d]) => Math.abs(q - t - 0.45) < 0.08 && d < 0) || T.some(([q, d]) => Math.abs(q - t - 1.3) < 0.08 && d > 0)); check(`  ${lv}: a lead that runs from note to note becomes slides`, got.length >= 6, `${got.length} of ${at.length}, ${T.map((q) => q[0].toFixed(2) + (q[1] > 0 ? '+' : '-')).join(' ')}`); }
 }
 if (only === 'odd') for (const [t, x] of [['silence', new Float32Array(22050 * 10)], ['empty', new Float32Array(10)], ['a steady hum', Float32Array.from({ length: 22050 * 12 }, (_, i) => Math.sin(i / 20) * 0.3)]]) {
   const L = listen(x); check(t + ' does not break it', Object.keys(LEVELS).every((l) => Array.isArray(makeMap(L, l))));

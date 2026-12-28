@@ -7,7 +7,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; background: var(--bg); transition: background-color .5s; color: var(--text); font: 16px/1.45 Rubik, system-ui, sans-serif; overscroll-behavior: none; }
 main { display: none; position: relative; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom)); flex-direction: column; gap: 14px; overflow-x: clip; }
-[data-screen=home] #home, [data-screen=song] #song, [data-screen=game] #game, [data-screen=end] #end, [data-screen=edit] #edit { display: flex; }
+[data-screen=home] #home, [data-screen=song] #song, [data-screen=dare] #dare, [data-screen=game] #game, [data-screen=end] #end, [data-screen=edit] #edit { display: flex; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; position: relative; }
 h1 { font-size: 26px; font-weight: 700; line-height: 1.18; text-wrap: balance; } h2 { font-size: 20px; font-weight: 600; line-height: 1.2; }
 button, input, .btn { font: inherit; color: inherit; border-radius: 14px; }
@@ -42,9 +42,14 @@ small { display: block; font-weight: 400; font-size: 14px; color: var(--dim); ma
 .t b, .t span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t b { font-weight: 600; } .t span { color: var(--dim); font-size: 14px; } li em { font-style: normal; font-size: 13px; color: var(--star); }
 
 
+/* challenges */
+#dares { list-style: none; padding: 0; display: grid; gap: 8px; } #dares button { width: 100%; min-height: 64px; padding: 8px 14px 8px 8px; display: flex; align-items: center; gap: 12px; text-align: start; font-weight: 400; } #dares .pic { width: 48px; height: 48px; flex: none; border-radius: 10px; } #dares .t { flex: 1; min-width: 0; } #dares em { flex: none; font-size: 15px; font-weight: 600; }
+#dare { justify-content: flex-start; } #dareFrom { font-size: 18px; font-weight: 600; color: var(--star) !important; overflow-wrap: anywhere; } #dareScore { font-family: var(--face); font-size: 46px; font-weight: 700; letter-spacing: -.04em; line-height: 1.25; color: var(--text) !important; text-shadow: 0 0 30px hsl(var(--h) 95% 66% / .8); margin-top: 8px; } #dareScore:empty { display: none; }
+#beat, #versus { color: var(--star); font-weight: 600; text-align: center; overflow-wrap: anywhere; } #versus { font-size: 18px; } #who form { display: grid; gap: 10px; } #who p { margin: 0; } #who .big:not(.main) { background: var(--card); } #name { user-select: text; }
+
 /* one song */
 .card { isolation: isolate; display: grid; justify-items: center; text-align: center; gap: 4px; } .card h1 { overflow-wrap: anywhere; } .card p { color: var(--dim); }
-#art .pic { z-index: -1; width: min(200px, 28dvh); height: min(200px, 28dvh); border-radius: 22px; margin-bottom: 10px; box-shadow: 0 10px 44px hsl(var(--h) 90% 55% / .42), 0 14px 30px rgb(0 0 0 / .4); } #kind { font-size: 14px; } 
+#art .pic, #dareArt .pic { z-index: -1; width: min(200px, 28dvh); height: min(200px, 28dvh); border-radius: 22px; margin-bottom: 10px; box-shadow: 0 10px 44px hsl(var(--h) 90% 55% / .42), 0 14px 30px rgb(0 0 0 / .4); } #kind { font-size: 14px; } 
 #levels { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); box-shadow: var(--rim); border-radius: 18px; padding: 4px; } #levels button { min-height: 62px; padding: 6px 2px; background: none; box-shadow: none; border-radius: 14px; } #levels b, #levels span { display: block; } #levels span { font-size: 13px; font-weight: 400; color: var(--dim); min-height: 1.4em; }
 #levels span:empty { display: none; } #levels [aria-checked=true] { background: hsl(var(--h) 90% 84%); color: var(--ink); } #levels [aria-checked=true] span { color: hsl(var(--h) 60% 20%); }
 .timing { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; background: var(--card); box-shadow: var(--rim); border-radius: 18px; } .timing p { flex: 1; text-align: start; line-height: 1.25; } .timing b { display: block; font-weight: 600; } .timing button { background: hsl(var(--h) 50% 8% / .55); padding: 0 14px; } #paused .timing { width: 100%; max-width: 320px; } #quit { margin-bottom: 8px; }
@@ -61,7 +66,7 @@ small { display: block; font-weight: 400; font-size: 14px; color: var(--dim); ma
 #paused { position: absolute; inset: 0; z-index: 3; background: hsl(var(--r) 50% 6% / .84); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; } #paused button { max-width: 320px; } #paused h2 { font-size: 30px; font-weight: 700; margin-bottom: 8px; }
 
 /* making a map */
-#levels [data-l=mine] { grid-column: 1 / -1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+#levels [data-l=mine], #levels [data-l=dare] { grid-column: 1 / -1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 #more { display: flex; gap: 8px; } #more button { flex: 1; padding: 4px 8px; line-height: 1.2; }
 #edit { position: fixed; inset: 0; min-height: 0; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 0 calc(10px + env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #edit .bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; } #paper { flex: 1; min-height: 0; width: 100%; touch-action: none; }
@@ -79,5 +84,5 @@ small { display: block; font-weight: 400; font-size: 14px; color: var(--dim); ma
 #tally { display: grid; grid-template-columns: repeat(4, 1fr); padding: 14px 0; background: var(--card); box-shadow: var(--rim); border-radius: 18px; } #tally dt { color: var(--dim); font-size: 14px; } #tally dd { margin: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; } #tally div { display: flex; flex-direction: column-reverse; }
 #late { background: var(--card); box-shadow: var(--rim); border-radius: 18px; padding: 14px; } #late button { margin-top: 8px; }
 dialog { margin: auto; max-width: 400px; width: calc(100% - 36px); border: 0; border-radius: 22px; background: var(--solid); box-shadow: var(--rim); color: var(--text); padding: 22px; } dialog::backdrop { background: rgb(0 0 0 / .65); } dialog ol, dialog p { margin: 12px 0; } dialog a { color: var(--star); }
-@media (max-height: 700px) { #song { gap: 8px; } #songMsg:not([hidden]) ~ .dim, #levels:has([data-l=mine]:not([hidden])) ~ .dim { display: none; } #song h1 { font-size: 23px; } #art .pic { width: 80px; height: 80px; border-radius: 18px; margin-bottom: 2px; } #endScore { font-size: 46px; } #end { gap: 9px; } #stars i { width: 52px; height: 52px; } #stars i:nth-child(2) { width: 68px; height: 68px; } }
+@media (max-height: 700px) { #song { gap: 8px; } #songMsg:not([hidden]) ~ .dim, #levels:has([data-l=mine]:not([hidden])) ~ .dim { display: none; } #song h1 { font-size: 23px; } #art .pic, #dareArt .pic { width: 80px; height: 80px; border-radius: 18px; margin-bottom: 2px; } #endScore { font-size: 46px; } #end { gap: 9px; } #stars i { width: 52px; height: 52px; } #stars i:nth-child(2) { width: 68px; height: 68px; } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } #rain i { animation: none; transform: translateY(60px); } #rain i:nth-child(2n) { transform: translateY(130px); } }

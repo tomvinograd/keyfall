@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 31, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 32, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -38,7 +38,7 @@ function row(s, side, tap) {
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist; e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b); return li;
 }
 const bestOf = (s) => ['mine', 'extreme', 'hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
-function songsList() { $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
+function songsList() { if (typeof daresList === 'function') daresList(); $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
 
 // ---- finding a song: on Newgrounds. Its site opens, and the downloaded file comes back here
 async function json(u) { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Object.assign(new Error('answer ' + r.status), { status: r.status }); return await r.json(); } finally { clearTimeout(t); } }
@@ -56,9 +56,10 @@ $('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); const t = $('q'
 
 // ---- links: Newgrounds opens by itself, Spotify only says the song's name
 async function link(text) {
+  if (/#c=[\w-]+/.test(text)) { $('q').value = ''; typed(); takeDare(text); return; }   // a friend's challenge (dare.js)
   const me = ++asked, sp = text.match(/(https?:\/\/\S*(?:spotify\.(?:com|link)|spoti\.fi)\/\S+|spotify:\w+:\w+)/i);
   const ng = text.match(/https?:\/\/(?:[\w-]+\.)?newgrounds\.com\/\S*/i); if (ng) { newgrounds(ng[0], true); return; }
-  if (!sp) { say('homeMsg', /youtu\.?be/i.test(text) ? 'YouTube links are not used any more. Type the song name instead.' : 'Only Newgrounds and Spotify links work here. You can also type the song name.'); return; }
+  if (!sp) { say('homeMsg', /youtu\.?be/i.test(text) ? 'YouTube links are not used any more. Type the song name instead.' : 'Only Newgrounds and Spotify links and challenges from friends work here. You can also type the song name.'); return; }
   const kind = (sp[0].match(/(track|album|playlist|artist|episode|show)[/:]/) || [])[1]; if (kind && kind !== 'track') { say('homeMsg', `That link is a Spotify ${kind}. Open one song in Spotify, then Share, Copy link.`); return; }
   say('homeMsg', 'Asking Spotify which song this is…');
   try { const r = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(sp[0])); if (me !== asked) return; $('q').value = r.title.replace(/\s*[([](feat|ft|with)\b.*?[)\]]/gi, '').replace(/ - .*(remaster|version|edit|mix|live|mono|stereo).*$/i, ''); typed(); newgrounds(find($('q').value), !!APP); }   // a browser opens a new page only right after a tap: there the button does it
@@ -67,7 +68,7 @@ async function link(text) {
 
 // ---- music files
 $('pick').onclick = $('ngFile').onclick = () => $('file').click();
-$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) addFile(f); };
+$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) addFile(f, at() === 'dare' ? shown : null); };
 const fileTitle = (n) => { n = n.replace(/\.\w+$/, ''); return (/^\d{3,}_/.test(n) ? n.replace(/^\d+_/, '').replace(/-{2,}/g, ' – ').replace(/-/g, ' ') : n).replace(/_/g, ' ').trim() || 'Song'; };   // Newgrounds names: 899197_Aqua-Regia.mp3
 async function known(f) {   // the same song again, also when its file came under another name, like "Song (1).mp3"
   const like = [...S.songs, ...[...making.values()].map((M) => M.s)].filter((s) => s.file && s.size === f.size), name = like.find((s) => s.title === fileTitle(f.name)); if (name || !like.length) return name;
@@ -75,7 +76,7 @@ async function known(f) {   // the same song again, also when its file came unde
   for (const s of like) { const b = (making.get(s.id) || {}).file || (await db('readonly', (t) => t.get(s.id)).catch(() => null)); if (!b) continue; const c = new Uint8Array(await b.arrayBuffer()); if (c.length === a.length && c.every((v, i) => v === a[i])) return s; }
 }
 const newFile = (f) => ({ id: 'f' + Date.now(), title: fileTitle(f.name), artist: 'From this device', file: true, size: f.size });
-async function addFile(f) { openSong((await known(f).catch(() => null)) || newFile(f), f); }
+async function addFile(f, D) { openSong((await known(f).catch(() => null)) || newFile(f), f, D); }
 async function takeShared() {   // a file from the phone's Share menu, left by sw.js
   try { const c = await caches.open('share-in'), r = await c.match('song'); if (!r) throw 0; const f = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name'))); await c.delete('song'); addFile(f); }
   catch { say('homeMsg', 'The shared song did not arrive. Try again, or use Open a music file.'); }
@@ -122,21 +123,23 @@ async function mono(buf, rate) {   // one channel at the rate analyze.js wants
   const o = new OfflineAudioContext(1, Math.ceil(buf.duration * rate), rate), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0).slice();
 }
 let phoneLoad = '';   // what the Android app is getting from Newgrounds
-async function bytesOf(s, file) { const b = file || (await db('readonly', (t) => t.get(s.id))); if (!b) throw new Error('gone'); return b.arrayBuffer(); }
+async function bytesOf(s, file) { const b = file || (await db('readonly', (t) => t.get(s.id))); if (!b) throw new Error('gone'); return b; }
 $('loading').lastElementChild.onclick = () => fromPhone.cancel();
 function loadLook() { offer(); $('loading').hidden = !phoneLoad; $('loading').firstElementChild.textContent = phoneLoad; }
 function head(s) {
   $('title').textContent = s.title; $('artist').textContent = s.artist; $('title').dir = $('artist').dir = 'auto'; $('art').replaceChildren(pic(s)); paint(s);
   $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = $('toEdit').disabled = true; $('toEdit').textContent = 'Make my own map'; levels(); timing();
 }
-async function openSong(s, file) {
+async function openSong(s, file, D) {   // D = a friend's challenge to play on it
   const me = (want = Symbol()); cur = { s }; $('q').value = ''; typed(); go('song'); head(s);
   try {
     let buf; const c = sound();
     say('songMsg', s.id === 'demo' ? 'Getting the tune ready…' : 'Opening the file…');
     if (s.id === 'demo') { await new Promise((z) => setTimeout(z, 30)); const d = demoTune(); buf = c.createBuffer(1, d.x.length, d.rate); buf.copyToChannel(d.x, 0); }
     else {
-      const b = await bytesOf(s, file); if (want !== me && !file) return;   // a new file is kept also when you leave
+      const f = await bytesOf(s, file), b = await f.arrayBuffer(); if (want !== me && !file) return;   // a new file is kept also when you leave
+      if (!s.h) { s.h = await print8(b).catch(() => undefined); s.size = f.size; s.g = +(/^(\d{5,7})_/.exec(f.name || '') || [])[1] || 0; }
+      if (file && !D) D = S.dares.find((q) => q.h === s.h && !(q.mine > q.s));   // it came because of a challenge
       try { buf = await c.decodeAudioData(b); } catch { throw new Error('format'); }
       if (buf.duration > 15 * 60) throw new Error('long');
     }
@@ -146,7 +149,8 @@ async function openSong(s, file) {
     }
     if (m.maps.hard.length < 8) throw new Error('quiet');
     const own = await db('readonly', (t) => t.get('mine:' + s.id)).catch(() => null);
-    if (want === me) { cur = { s, buf, maps: own ? { ...m.maps, mine: own.notes } : m.maps, beats: m.beats }; level = own && s.mine ? 'mine' : S.level; say('songMsg', m.lost ? 'The tiles could not be kept on this device, so they will be made again next time.' : ''); levels(); $('play').disabled = $('toEdit').disabled = false; }
+    const M = { maps: { ...m.maps, ...(own && { mine: own.notes }) } }, note = D ? await joinDare(D, s, M, buf.duration) : '';
+    if (want === me) { cur = { s, buf, maps: M.maps, beats: m.beats, D: note === null ? null : D }; level = cur.D ? dareLevel(D) : own && s.mine ? 'mine' : S.level; say('songMsg', note === null ? `This is not the recording that ${D.n} played, so the challenge cannot start on it.` : note ? note : m.lost ? 'The tiles could not be kept on this device, so they will be made again next time.' : ''); levels(); $('play').disabled = $('toEdit').disabled = false; }
     if (file) { try { await db('readwrite', (t) => t.put(file, s.id)); lasting(); } catch { if (want === me) say('songMsg', 'You can play it now, but there was no room to keep the file for next time.'); return; } }
     if (want !== me && !file) return; S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo'; else if (at() === 'home') songsList();
   } catch (e) {
@@ -154,7 +158,11 @@ async function openSong(s, file) {
     say('songMsg', { format: 'This file cannot be played here. Try an MP3 or M4A file.', long: 'This file is over 15 minutes long. Pick a shorter one.', quiet: 'No clear notes were heard in this one. Try another song.', gone: 'The file is no longer on this device. Open it again.' }[e.message] || 'This song did not open. Try again.');
   }
 }
-function levels() { const own = !!(cur && cur.maps && cur.maps.mine); if (level === 'mine' && !own) level = S.level; $('toEdit').textContent = own ? 'Edit my map' : 'Make my own map'; document.querySelector('[data-l=mine]').hidden = !own; document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps && cur.maps[l] ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = l; if (l !== 'mine') S.level = l; if (cur) cur.s.mine = l === 'mine'; save(); levels(); }; }); }
+function levels() {
+  const own = !!(cur && cur.maps && cur.maps.mine), D = cur && cur.D, theirs = !!(cur && cur.maps && cur.maps.dare); if ((level === 'mine' && !own) || (level === 'dare' && !theirs)) level = S.level; $('toEdit').textContent = own ? 'Edit my map' : 'Make my own map'; document.querySelector('[data-l=mine]').hidden = !own; { const b = document.querySelector('[data-l=dare]'); b.hidden = !theirs; if (theirs) b.firstChild.textContent = LV.dare = dareName(D); }
+  $('sendMap').hidden = !(own && level === 'mine'); { const on = D && level === dareLevel(D); $('beat').hidden = !(on && D.s); if (on && D.s) $('beat').textContent = `Beat ${D.n}: ${D.s.toLocaleString('en')} points`; }
+  document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[keyOf(l)]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps && cur.maps[l] ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = l; if (SCALES.includes(l)) S.level = l; if (cur && l !== 'dare') cur.s.mine = l === 'mine'; save(); levels(); }; });
+}
 const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
 const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
 // how fast the tiles fall: the player's choice, for all songs; the notes stay on the beat
@@ -167,18 +175,20 @@ $('shake').querySelector('button').onclick = () => { S.buzz = !S.buzz; save(); s
 $('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
-function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
+function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level: level === 'dare' ? 'mine' : level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
 $('play').onclick = $('again').onclick = play; $('again1').onclick = () => (trial === null ? play() : tryOut()); $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = () => (trial === null ? home() : tried()); $('done').onclick = home;
 function countUp(to) {   // the score runs up to its number, then lands
   const e = $('endScore'), me = (e.me = Symbol()), t0 = performance.now(), show = (n) => (e.textContent = n.toLocaleString('en')); e.classList.remove('done'); if (calm) { show(to); return; }
   const step = () => { if (e.me !== me) return; const p = Math.min(1, (performance.now() - t0) / 1000); show(Math.round(to * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(step); else { e.classList.add('done'); buzz(20); } }; step();
 }
 function result(r) {
-  const k = cur.s.id + '/' + level, old = S.best[k] || 0, all = r.tally[3] === 0, n = STARS.filter((x) => r.share >= x).length;
+  const k = keyOf(level), old = S.best[k] || 0, all = r.tally[3] === 0, n = STARS.filter((x) => r.share >= x).length;
   if (r.score > old) { S.best[k] = r.score; save(); }
   $('endSong').textContent = `${cur.s.title}, ${LV[level]}`; countUp(r.score);
   $('stars').replaceChildren(...[0, 1, 2].map((i) => { const e = document.createElement('i'); if (i < n) e.className = 'on'; return e; })); $('stars').setAttribute('aria-label', n + ' of 3 stars');
   $('best').textContent = all ? 'Every tile hit!' : r.score > old ? (old ? 'New best score' : '') : 'Best ' + old.toLocaleString('en');
+  const D = dared(); $('versus').hidden = !(D && D.s); if (D) { if (D.s) $('versus').textContent = r.score > D.s ? `You beat ${D.n} by ${(r.score - D.s).toLocaleString('en')} points!` : r.score === D.s ? `The same score as ${D.n}!` : `${D.n} is ${(D.s - r.score).toLocaleString('en')} points ahead`; D.mine = Math.max(D.mine || 0, r.score); save(); }
+  $('challenge').textContent = D && D.s ? 'Send your score back' : 'Challenge a friend'; { const c = dareOf(r.score); $('challenge').hidden = !r.score; $('challenge').onclick = () => askName(c); }
   $('tally').replaceChildren(...['Perfect', 'Great', 'Good', 'Missed'].map((t, i) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = r.tally[i]; d.append(a, b); return d; }));
   const e = [...r.errs].sort((a, b) => a - b), mid = e.length ? Math.round(e[e.length >> 1] * 1000) : 0, show = e.length >= 15 && Math.abs(mid) >= 20;   // always early or late = the sound's delay, not the player
   $('late').hidden = !show; if (show) { $('late').firstElementChild.textContent = `Your taps were usually ${Math.abs(mid)} ms ${mid > 0 ? 'late' : 'early'}.`; $('late').lastElementChild.onclick = () => { nudge(mid); $('late').hidden = true; }; }
@@ -207,6 +217,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { reg = r; watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing)); }).catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); }); addEventListener('online', () => look()); $('ver').onclick = () => look(true);   // also when you come back to an app that stayed open
 }
-paint(); songsList();
-{ const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
-if (APP) APP.ready();
+function start() {   // called by dare.js, when every part is there
+  paint(); songsList(); const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname + location.hash); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); }
+  if (APP) APP.ready();
+}

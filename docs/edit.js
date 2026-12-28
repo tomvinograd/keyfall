@@ -55,7 +55,7 @@ document.querySelectorAll('#begin [data-from]').forEach((b) => (b.onclick = () =
 
 // ---- the grid
 function spot(t) { const b = E.beats; let a = 0, z = b.length - 2; while (a < z) { const m = (a + z + 1) >> 1; if (b[m] <= t) a = m; else z = m - 1; } return a; }
-function snap(t) { if (!E.div) return Math.max(0, Math.min(E.dur, t)); const i = spot(t), b = E.beats[i], len = E.beats[i + 1] - b, s = b + len * Math.round((t - b) / len * E.div) / E.div; return s < 0 ? s + len / E.div : s > E.dur ? s - len / E.div : s; }
+function snap(t, div = E.div) { if (!div) return Math.max(0, Math.min(E.dur, t)); const i = spot(t), b = E.beats[i], len = E.beats[i + 1] - b, s = b + len * Math.round((t - b) / len * div) / div; return s < 0 ? s + len / div : s > E.dur ? s - len / div : s; }
 function zoom() { E.div = +$('grid').value; E.v = E.div ? Math.max(70, Math.min(800, 46 * E.div / E.beat)) : 260; ask2(); }   // a line of the grid is a finger wide
 $('grid').onchange = () => { zoom(); $('grid').blur(); };
 
@@ -64,7 +64,7 @@ async function run(mode) {
   halt(); const c = sound(), me = (E.run = Symbol()); E.sel = null; E.fly = 0; if (E.pos > E.dur - 0.3) E.pos = 0; await c.resume(); if (E.run !== me || at() !== 'edit') return;
   const from = Math.max(0, E.pos), when = c.currentTime + (mode === 'rec' ? 1.2 : 0.12); E.src = c.createBufferSource(); E.src.buffer = E.me.buf; E.src.connect(c.destination); E.src.start(when, from);
   E.out = c.createGain(); E.out.gain.value = 0.35; E.out.connect(c.destination); E.told = from - 0.001;
-  G.start = when - from; G.offset = S.offset / 1000; sync(true); E.mode = mode; E.keys = [null, null, null, null]; E.before = E.notes; look();
+  G.start = when - from; G.offset = S.offset / 1000; sync(true); E.mode = mode; E.keys = [null, null, null, null]; E.take = []; E.before = E.notes; look();
 }
 function halt() {
   E.run = null; if (!E.mode) return; if (E.mode === 'rec') for (let c = 0; c < 4; c++) release(c, timeAt(performance.now()));
@@ -77,7 +77,24 @@ function ticks() {   // a click on every tile, so you hear if it sits right
 $('hear').onclick = () => (E.mode === 'play' ? halt() : run('play')); $('rec').onclick = () => (E.mode === 'rec' ? halt() : run('rec'));
 // tapping along: a press is a tile, a long press a long one
 function press(c, t) { if (E.mode === 'rec' && !E.keys[c]) E.keys[c] = { t }; }
-function release(c, t) { const k = E.keys && E.keys[c]; if (!k) return; E.keys[c] = null; const at0 = snap(k.t), len = t - k.t >= 0.3 ? Math.max(0, snap(t) - at0) : 0, n = { t: at0, c, len: len < 0.14 ? 0 : len }; if (k.t < -0.2) return; if (fits(n)) set([...E.notes, n]); else if (n.len && fits({ ...n, len: 0 })) set([...E.notes, { ...n, len: 0 }]); }
+function release(c, t) {
+  const k = E.keys && E.keys[c]; if (!k) return; E.keys[c] = null; if (k.t < -0.2) return; E.take.push({ c, t: k.t, end: t }); const all = [...E.before];
+  for (const n of settle(E.take)) for (const len of n.len ? [n.len, 0] : [0]) if (n.t + len <= E.dur && !all.some((o) => o.c === n.c && o.t - n.t - len < NEAR - 1e-6 && n.t - o.t - o.len < NEAR - 1e-6)) { all.push({ ...n, len }); break; }
+  set(all);
+}
+// Where the taps of a take belong. Taps that come faster than the lines of the grid get finer lines, so quick ones stay one after the other;
+// only taps within TOGETHER of each other are one moment.
+const TOGETHER = 0.04;
+function settle(take) {
+  const q = [...take].sort((a, b) => a.t - b.t), out = []; let first = null, last = null;   // first = the first tap of this moment
+  for (const k of q) {
+    const gap = Math.min(...q.map((o) => Math.abs(o.t - k.t)).filter((d) => d > TOGETHER)), beat = E.beats[spot(k.t) + 1] - E.beats[spot(k.t)]; let div = E.div;
+    if (div && gap < 0.8 * beat / div) do div *= 2; while (div < E.div * 8 && beat / div > 1.3 * gap);
+    let t = snap(k.t, div); if (first && k.t - first.t <= TOGETHER) t = E.div ? last : t; else { if (last !== null && t <= last + 0.001) t = div ? Math.min(last + beat / (div === E.div ? div * 2 : div), last + k.t - first.t) : k.t; first = k; }
+    last = t; const len = k.end - k.t >= 0.3 ? snap(k.end, div) - t : 0; out.push({ t, c: k.c, len: len < 0.14 ? 0 : len });
+  }
+  return out;
+}
 
 // ---- trying it, from here
 $('try').onclick = () => { halt(); if (!E.notes.some((n) => n.t >= E.pos - 0.05)) { tell(E.notes.length ? 'There are no tiles after this point.' : 'Add some tiles first.'); return; } keepMap(); trial = E.pos; tryOut(); };

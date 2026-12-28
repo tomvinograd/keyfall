@@ -96,7 +96,12 @@ function listen(x) {   // x = one channel at RATE
   // does the song divide a beat in 4, or in 3 (shuffle, 6/8)?
   const pow = (parts) => { let s = 0, c = 0; for (let i = 0; i + 1 < bk.length; i++) for (const p of parts) { const k = Math.round(bk[i] + (bk[i + 1] - bk[i]) * p); s += Math.max(soft[k] || 0, soft[k - 1] || 0, soft[k + 1] || 0); c++; } return s / (c || 1); };
   const sub = pow([1 / 3, 2 / 3]) > 1.25 * Math.max(pow([1 / 2]), pow([1 / 4, 3 / 4])) ? 3 : 4;
-  let { glides, joins } = lasting(x, peak, ons, band, edge); zips(ons, tall, n + 1 >> 1); crashes(ons, band, n, per); glides = echoes(ons, beats, band, n, glides);
+  let { glides, joins } = lasting(x, peak, ons, band, edge); zips(ons, tall, n + 1 >> 1); crashes(ons, band, n, per);
+  for (const q of swooping(swoops(x, peak), per * FRAME)) {   // a swoop takes the place of what the voice seemed to do there
+    if (glides.some((g) => g.a < q.t + 0.25 && g.z > q.t - 0.1) || ons.some((o) => o.zip && o.t > q.t - 0.09 && o.t < q.t + 0.15)) continue; for (const o of ons) if (o.zip * q.d > 0 && o.t > q.t - 0.25 && o.t < q.t) o.zip = 0;   // a zip starts with its note; this one only heard the swoop begin
+    const v = joins.lead.find((o) => o.a < q.t - 0.15 && o.z > q.t - 0.12); joins = Object.assign(joins.filter((j) => Math.abs(j.t - q.t - 0.1) > 0.2), { lead: joins.lead }); joins.push({ t: q.t + 0.1, d: q.d, from: v ? Math.max(v.a, q.t - 1.2) : q.t - 0.6, to: q.t + 0.4, swoop: true });
+  }
+  joins.sort((a, b) => a.t - b.t); glides = echoes(ons, beats, band, n, glides);
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub, glides, joins };
 }
 
@@ -151,7 +156,7 @@ function voice(m, n, ons) {
     const row = m.subarray(k * TOP, k * TOP + TOP), mean = movingMean(row, 9); for (let b = 2; b < TOP; b++) w[b] = Math.sqrt(Math.max(0, row[b] - 1.3 * mean[b]) * Math.sqrt(b)); let best = 0;
     for (let q = 0; q < Q; q++) { let s = 0, g = 1; for (const b of at[q]) { const i = Math.floor(b), r = b - i; s += g * Math.max(w[i] * (1 - r) + w[i + 1] * r, 0.7 * Math.max(w[i], w[i + 1])); g *= 0.82; } S[k * Q + q] = s; best = Math.max(best, s); } top += best;
   }
-  if (!top) return []; top /= n; const from = new Uint8Array(n * Q); let old = new Float32Array(Q), now = new Float32Array(Q), q = 0;
+  if (!top) return Object.assign([], { lead: [] }); top /= n; const from = new Uint8Array(n * Q); let old = new Float32Array(Q), now = new Float32Array(Q), q = 0;
   for (let k = 0; k < n; k++) {   // the best way through: small moves cost little, a jump costs more
     let hi = 0; for (let i = 1; i < Q; i++) if (old[i] > old[hi]) hi = i; const floor = old[hi];
     for (let i = 0; i < Q; i++) { let b = floor - 0.9 * top, f = hi; for (let p = Math.max(0, i - 5); p <= Math.min(Q - 1, i + 5); p++) { const v = old[p] - 0.045 * top * Math.abs(p - i); if (v > b) { b = v; f = p; } } now[i] = b - floor + S[k * Q + i]; from[k * Q + i] = f; } [old, now] = [now, old];
@@ -164,11 +169,39 @@ function voice(m, n, ons) {
   }
   const solid = N.filter((q) => q.z - q.a >= 3), time = (k) => (k * STEP + M / 2) / RATE, out = [];
   for (let i = 1; i < solid.length; i++) {
-    const a = solid[i - 1], b = solid[i], end = a.v.slice(-3), stays = end.reduce((x, y) => x + y, 0) / end.length > 0.6 * Math.max(...a.v), d = b.p - a.p; if (b.a - a.z > 4 || !stays || Math.abs(d) < 0.8 || Math.abs(d) > 11.4 || Math.min(a.lead, b.lead) < LEADS) continue;   // an octave is mostly a mistake of this ear
+    const a = solid[i - 1], b = solid[i], end = a.v.slice(-3), stays = end.reduce((x, y) => x + y, 0) / end.length > 0.6 * Math.max(...a.v), d = b.p - a.p; if (b.a - a.z > 4 || !stays || Math.abs(d) < 0.8 || Math.abs(d) > 11.4 || Math.min(a.lead, b.lead) < (Math.max(a.lead, b.lead) > 1.8 ? 1 : LEADS)) continue;   // an octave is mostly a mistake of this ear
     let t = (time(a.z) + time(b.a)) / 2, near = null; for (const o of ons) if (o.s > 0.3 && Math.abs(o.t - t) < 0.07 && (!near || o.s > near.s)) near = o; if (near) t = near.t; out.push({ t, d, from: time(a.a) - STEP / RATE / 2, to: time(b.z) + STEP / RATE / 2, i, held: Math.max(a.z - a.a, b.z - b.a) >= 9 });
   }
-  return out.filter((q, k) => q.held || [1, 2].some((j) => out[k + j] && out[k + j].i === q.i + j && out[k + j].held));   // two short notes stay two short notes, but short ones that run into a held one belong to it
+  return Object.assign(out.filter((q, k) => q.held || [1, 2].some((j) => out[k + j] && out[k + j].i === q.i + j && out[k + j].held)), { lead: solid.map((q) => ({ a: time(q.a) - STEP / RATE / 2, z: time(q.z) + STEP / RATE / 2 })) });   // two short notes stay two short notes, but short ones that run into a held one belong to it
 }
+
+// Swoops: everything that rings falls (or shoots up) together, half an octave or more in a moment. For lasting() that is a blur, so this looks with short windows: the lines
+// that were there just before are followed on straight ways up and down, and one way has to fit much better than the same way in the other direction. [{ t, d, v: how sure }]
+function swoops(x, peak) {
+  const W = 1100, SIZE = 2048, U = 104, n = Math.max(0, Math.floor((x.length - W) / HOP)), S = new Float32Array(n * U), E = new Float32Array(n), done = new Uint8Array(n), row = new Float32Array(U), at = Float32Array.from({ length: U }, (_, u) => 250 * 2 ** (u / 24) * SIZE / RATE), win = Float32Array.from({ length: W }, (_, i) => (0.5 - 0.5 * Math.cos(2 * Math.PI * i / W)) / peak), re = new Float32Array(SIZE), im = new Float32Array(SIZE), mag = new Float32Array(SIZE / 2);
+  const put = (k) => { let all = 0; for (let u = 0; u < U; u++) { const i = Math.floor(at[u]), f = at[u] - i; row[u] = (mag[i] * (1 - f) + mag[i + 1] * f) * Math.sqrt(at[u]); all += row[u]; } E[k] = all / U; const mean = movingMean(row, 9); for (let u = 0; u < U; u++) S[k * U + u] = clamp(row[u] / (mean[u] + 1e-4) - 1, -0.4, 1.6); done[k] = 1; };
+  const look = (k, q) => {   // two moments in one transform
+    re.fill(0); im.fill(0); for (let i = 0; i < W; i++) { re[i] = x[k * HOP + i] * win[i]; im[i] = x[q * HOP + i] * win[i]; } fft(re, im);
+    for (let b = 20; b < 480; b++) mag[b] = Math.sqrt((re[b] + re[SIZE - b]) ** 2 + (im[b] - im[SIZE - b]) ** 2) / 2; put(k); for (let b = 20; b < 480; b++) mag[b] = Math.sqrt((im[b] + im[SIZE - b]) ** 2 + (re[SIZE - b] - re[b]) ** 2) / 2; put(q);
+  };
+  const on = (k, u) => { const i = Math.floor(u), f = u - i, p = k * U + i; return S[p] * (1 - f) + S[p + 1] * f; }, was = new Float32Array(U), last = 14;
+  const fits = (k, by) => {   // [how well, semitones] for a swoop that begins at moment k, seen at every moment or at every second one
+    was.fill(0); for (let j = by; j <= 8; j += by) for (let u = 0, p = (k - j) * U; u < U; u++) was[u] += S[p + u] * by / 8; const lines = []; for (let u = 2; u < U - 2; u++) if (was[u] > 0.55 && was[u] >= was[u - 1] && was[u] > was[u + 1]) lines.push(u); let v = 0, d = 0; if (lines.length < 2) return [v, d];
+    for (let r = 0.85; r < 2.3; r += 0.12 * by) for (const up of [1, -1]) {   // r: twenty-fourths of an octave in a hundredth of a second
+      let sum = 0, good = 0; for (const u of lines) {
+        let a = 0, c = 0, z = 0, o = 0, t = 2 + by; for (; t <= last; t += by) { const p = u + up * r * (t - 1); if (p < 0 || p >= U - 1) break; a += on(k + t, p); c++; } if (c * by < last - 4 || a <= 0.3 * c) continue;
+        for (let q = 2 + by; q < t; q += by) { const p = u - up * r * (q - 1); if (p >= 0 && p < U - 1) z += on(k + q, p); o += S[(k + q) * U + u]; } const g = (a - Math.max(0, z) - 0.3 * Math.max(0, o)) / c; if (g > 0.2) { good++; sum += g; }
+      }
+      if (good > 1 && sum > v) { v = sum; d = r * up * last / 2; } }
+    return [v, d];
+  };
+  let loud = 0, m = 0; for (let k = 0; k + 2 < n; k += 4) { look(k, k + 2); loud += E[k] + E[k + 2]; m += 2; } loud /= m || 1; const all = [], near = [];
+  for (let k = 10; k < n - 24; k += 2) if (E[k] >= 0.25 * loud && E[k]) { const v = fits(k, 2)[0]; if (v > 1) near.push([v, k]); }
+  const seen = new Uint8Array(n); for (const [, k] of near) for (let q = k - 2; q <= k + 2; q++) { if (q < 10 || q > n - 24 || seen[q]) continue; seen[q] = 1; for (let t = q - 8; t <= q + last; t++) if (!done[t]) { let z = t + 2; while (z < n - 1 && done[z]) z += 2; look(t, z); } const [v, d] = fits(q, 1); if (v > 0.9 && Math.abs(d) > 6.5) all.push({ t: (q * HOP + W / 2) / RATE, d, v }); }
+  const out = []; for (const q of all.sort((a, b) => b.v - a.v)) if (!out.some((o) => Math.abs(o.t - q.t) < 0.3)) out.push(q); return out;
+}
+// The sure ones, and those less sure that come whole bars before or after a sure one
+function swooping(all, per) { const sure = all.filter((q) => q.v > 1.6), bar = 4 * per; return all.filter((q) => sure.some((o) => o === q || (o.d * q.d > 0 && Math.abs(o.t - q.t) < 33 * per && Math.abs((q.t - o.t) / bar - Math.round((q.t - o.t) / bar)) * bar < 0.07))).sort((a, b) => a.t - b.t); }
 
 // How long does the tone that starts at each note go on (o.last, in seconds; 0 = a drum, or nothing new; o.tone: it is a note, not a drum)? The tone is followed by its own
 // overtones, so drums over it do not end it. The next note of the tune does, and so does the same note played again.
@@ -291,7 +324,7 @@ function makeMap(L, level) {
     return on > (o.last > LONG ? HELD : LONG) ? on : 0;
   };
   const busy = (a, z) => { let c = 0, t = a; for (const q of L.ons) if (q.t > a + 0.06 && q.t < z && q.tone && q.s >= 1 && q.t - t > 0.08 && Math.abs(z - TAIL - q.t) > 0.06) { c++; t = q.t; } return c > Math.max(1, Math.floor((z - a) * C.bend * 5)); };   // a slide does not take the place of a tune of struck notes, least of all on the levels with many tiles
-  const slid = [], flowing = (a, z) => { let s = z - a; for (const [p, q] of slid) s += Math.max(0, q - Math.max(p, a - 4)); return s < 0.45 * (z - a + 4); };   // some room for taps stays
+  const slid = [], flowing = (a, z) => { let s = z - a; for (const [p, q] of slid) s += Math.max(0, q - Math.max(p, a - 4)); const m = (a + z) / 2, sings = L.joins.filter((j) => Math.abs(j.t - m) < 5).length; return s < (0.45 + 0.35 * clamp((sings - 5) / 5, 0, 1)) * (z - a + 4); };   // some room for taps stays, less of it where the lead sings on and on
   // A slide is where the sound itself moves: a glide in pitch bends it at that moment, and so does a held tone that goes over into the next one
   const slideOf = (o, i, len) => {
     const turns = []; let end = o.t + len, at = i, from = o;
@@ -301,8 +334,9 @@ function makeMap(L, level) {
       const g = L.glides.find((q) => q.z > soon && (q.a + q.z) / 2 > was + 0.02 && q.a >= o.t - 0.1), t = g && Math.max(soon, (g.a + g.z) / 2);
       if (g && t <= g.z + 0.06 && g.a <= Math.max(end, from.t + from.last, was + 0.25) + 0.12 && (!z || (z.t > g.a - 0.1 && !(z.zip && z.t < g.z)))) { turns.push({ t, d: g.d }); end = Math.max(end, g.z + 0.16, t + 0.22); while (notes[at + 1] && notes[at + 1].t < g.z + 0.08) at++; continue; }
       // the lead goes on to its next note without a break: that is a bend, whatever else plays under it
-      const v = L.joins.find((q) => q.t >= was + Math.max(0.2, C.bend) && q.to - q.t >= TAIL);
-      if (v && (turns.length ? v.from < was + 0.3 && v.t - was < 1.2 && v.t - o.t < 2.4 : v.from < o.t + 0.25 && v.from > o.t - 0.16 && v.t - o.t < Math.max(1, 2 * o.beat)) && flowing(o.t, v.t + TAIL) && !busy(was, v.t + TAIL)) { turns.push({ t: v.t, d: v.d }); end = v.t + Math.max(TAIL, Math.min(v.to - v.t, 0.3)); while (notes[at + 1] && notes[at + 1].t < v.t + TAIL + LIFT) at++; from = { t: v.t, last: v.to - v.t }; continue; }
+      let v = L.joins.find((q) => q.t >= was + Math.max(0.2, C.bend) && q.to - q.t >= TAIL); const w = L.joins.find((q) => q.swoop && q.t >= was + Math.max(0.2, C.bend) && q.t < was + 1.4);
+      if (v && w && w !== v && (turns.length + 1 === C.turns || w.t - v.t < C.bend)) v = w;   // the last bend is for the swoop, if one is near
+      if (v && (v.swoop ? v.t - was < 1.4 : turns.length ? v.from < was + 0.3 && v.t - was < 1.2 && v.t - o.t < 2.4 : v.from < o.t + 0.25 && (v.from > o.t - 0.16 || v.from < flowed + 0.2) && v.t - o.t < Math.max(1, 2 * o.beat)) && (v.swoop || (flowing(o.t, v.t + TAIL) && !busy(was, v.t + TAIL)))) { turns.push({ t: v.t, d: v.d, swoop: v.swoop }); end = v.t + Math.max(TAIL, Math.min(v.to - v.t - (v.to - v.t > 0.5 ? 0.1 : 0), !v.swoop && turns.length === C.turns && !busy(v.t, v.to - 0.1) ? 1.2 : 0.3)); while (notes[at + 1] && notes[at + 1].t < v.t + TAIL + LIFT) at++; from = { t: v.t, last: v.to - v.t }; continue; }
       if (z && turns.length && z.step && z.t < Math.max(was + TAIL, end - 0.1) + LIFT && z.t - was >= C.bend) { turns.push({ t: z.t, d: z.step }); end = z.t + Math.min(Math.max(TAIL, z.last), 0.5); from = z; at = notes.indexOf(z); continue; }   // the tune steps on right after a bend: it bends there too, so that note is not lost
       const j = notes.findIndex((q, k) => k > at && q.t > from.t + from.last - 0.06), q = notes[j];
       if (j < 0 || notes.slice(at + 1, j).some((v) => v.tone) || (o.t - flowed < 2 * o.beat && from.last < 0.6) || from.last < 0.3 || q.last < 0.1 || q.t - from.t - from.last > 0.12 || q.t < soon || q.t - o.t > 3) break;
@@ -340,8 +374,10 @@ function makeMap(L, level) {
     let path = [], col = c;
     if (S) {   // up in the music = to the right; it starts in a column from which it can go all the way
       const free = (q, t) => t - last[q] >= C.same * 0.8, tries = [0, 1, 2, 3].filter((q) => q === c || o.t - last[q] >= C.same).sort((x, y) => Math.abs(x - c) - Math.abs(y - c));
-      const go = (from, wide) => { const way = []; let q = from; for (const m of S.turns) { const to = q + Math.sign(m.d) * (wide && Math.abs(m.d) >= 5 ? 2 : 1); if (to < 0 || to > 3 || !free(to, m.t - BEND) || (Math.abs(to - q) === 2 && !free((to + q) / 2, m.t - BEND))) break; way.push([m.t - o.t, to]); q = to; } return way; };
-      for (const wide of [true, false]) for (const q of tries) { const way = go(q, wide); if (way.length > path.length) { path = way; col = q; } }
+      const go = (q, k) => {   // the longest way from here; a big move in the music goes two columns if there is room
+        const m = S.turns[k]; let best = []; if (m) for (const by of Math.abs(m.d) >= 5 ? [2, 1] : [1]) { const to = q + Math.sign(m.d) * by; if (to < 0 || to > 3 || !free(to, m.t - BEND) || (by === 2 && !free((to + q) / 2, m.t - BEND))) continue; const way = [[m.t - o.t, to], ...go(to, k + 1)]; if (way.length > best.length) best = way; } return best; };
+      const find = () => { path = []; for (const q of tries) { const way = go(q, 0); if (way.length > path.length) { path = way; col = q; } } return path.length === S.turns.length; };
+      if (!find() && S.turns.slice(path.length).some((m) => m.swoop)) { const all = S.turns; if (!all.some((m) => !m.swoop && ((S.turns = all.filter((q) => q !== m)), find()))) { S.turns = all; find(); } }   // no room for every bend: rather lose a small one than the swoop
       if (path.length) { c = col; len = (path.length === S.turns.length ? S.end : Math.min(S.end, S.turns[path.length].t - 0.05)) - o.t; let q = c; for (const [d, to] of path) { last[q] = o.t + d + BEND; q = to; } col = q; }
     }
     if (len) {

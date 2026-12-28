@@ -1,8 +1,11 @@
 // Playing a map: the clock, the falling tiles, the taps and the score.
 'use strict';
-const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.6, HOLD = 50, KEYS = 'dfjk';
-const FALL = { easy: 2.2, normal: 1.9, hard: 1.7, extreme: 1.55 };   // seconds from the top to the line, at normal speed
+const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, KEYS = 'dfjk';
+const FALL = { easy: 1.96, normal: 1.69, hard: 1.51, extreme: 1.38, mine: 1.51 };   // seconds from the top to the line, at normal speed
 const APART = { easy: 0.6, normal: 0.5, hard: 0.42, extreme: 0.36 };   // tiles in one column are at least this far apart: `same` in analyze.js
+function closest(notes) {   // the same for a map somebody made: its nearest two in one column
+  const end = [-9, -9, -9, -9]; let d = 0.5; for (const n of notes) { d = Math.min(d, n.t - end[n.c]); end[n.c] = n.t + n.len; } return d;
+}
 let ctx = null;   // the sound; made on the first tap
 function sound() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
@@ -25,18 +28,18 @@ function sync(hard) {
   if (hard || Math.abs(d) > 0.06) { G.a = real; G.b = p; } else G.a += d * 0.08;
 }
 function reset(o, notes) {
-  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9 }, o); setNotes(notes);
+  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9 }, o); G.apart = APART[G.level] || closest(notes); setNotes(notes);
   el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
 }
 
-async function startGame({ buffer, notes, level, offset, hue, onEnd }) {
+async function startGame({ buffer, notes, level, offset, hue, onEnd, from = 0 }) {   // from = a try-out in the middle of the song
   const c = sound(); stopGame(); const mine = reset({ level, offset, hue, onEnd, dur: buffer.duration }, notes);
   await c.resume(); if (G.mine !== mine) return;
   G.src = c.createBufferSource(); G.src.buffer = buffer; G.src.connect(c.destination);
-  G.start = c.currentTime + Math.max(1.2, 2.4 - (notes[0] ? notes[0].t : 0)); G.src.start(G.start); go2();
+  const when = c.currentTime + Math.max(1.2, 2.4 - (notes[0] ? notes[0].t - from : 0)); G.start = when - from; G.src.start(when, from); go2();
 }
 function go2() { if (G.run) return; G.run = true; sync(true); requestAnimationFrame(frame); }
 
@@ -51,7 +54,7 @@ async function resumeGame() {
 function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs }; stopGame(); done(r); }
 
 // A tile can be hit for as long as it touches the line on the screen, a long one until its end
-const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(34, Math.min(tallest(), APART[G.level] * speed() - 6));   // one height for all
+const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(G.level === 'mine' ? 12 : 34, Math.min(tallest(), G.apart * speed() - 6));   // one height for all
 const reachOf = (n) => Math.max(LATE, (tileH() / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
 function judge(i, n, c) {
   G.tally[i]++; if (i === 3) G.combo = 0; else { G.score += Math.round(HIT[i][1] * boost(G.combo)); G.base += HIT[i][1]; G.combo++; G.top = Math.max(G.top, G.combo); }

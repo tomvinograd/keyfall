@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 19, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
+const VERSION = 20, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
@@ -10,6 +10,7 @@ let S = { songs: [DEMO], best: {}, offset: 0, speed: 1, level: 'easy' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('keyfall') || '{}') }; } catch {}
 S.songs = S.songs.filter((s) => s.au || s.file || s.id === 'demo'); delete S.pending;   // version 5: only songs the game can hear
 if (!S.v) { for (const k in S.best) if (k.endsWith('/hard')) { S.best[k.slice(0, -4) + 'extreme'] = S.best[k]; delete S.best[k]; } S.v = 1; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 13: the old Hard is called Extreme
+if (S.v < 2) { if (S.speed !== 1) S.speed = Math.max(0.4, Math.round(S.speed / 1.5 * 10) / 10) || 1; S.v = 2; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 20: normal is what 1.5× was; a speed somebody chose stays as fast as it was
 const save = () => { try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} };
 const db = (mode, f) => new Promise((ok, no) => {
   const o = indexedDB.open('keyfall', 1); o.onupgradeneeded = () => o.result.createObjectStore('files'); o.onerror = () => no(o.error);
@@ -22,8 +23,8 @@ function go(s) { if (at() === 'home' && s !== 'home') history.pushState(1, ''); 
 const home = () => { if (history.state === 1) history.back(); else { leave(); go('home'); } };
 const paint = (s) => document.documentElement.style.setProperty('--h', s ? hueOf(s) : 200);
 const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 14 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
-function leave() { paint(); stopGame(); if (ctx) ctx.suspend(); want = null; drop(); }
-addEventListener('popstate', () => { if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
+function leave() { trial = null; paint(); stopGame(); if (ctx) ctx.suspend(); want = null; drop(); }
+addEventListener('popstate', () => { if (at() === 'edit') { history.pushState(1, ''); closeEditor(); } else if (at() === 'game' && trial !== null && !$('paused').hidden) { history.pushState(1, ''); tried(); } else if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = home));
 const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
 
@@ -33,7 +34,7 @@ function row(s, side, tap) {
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist + (s.kept ? ' · Downloaded' : ''); e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b);
   if (s.au && side.includes(':')) { const d = document.createElement('button'); d.className = 'dl'; d.dataset.id = s.id; d.dataset.name = s.title; d.onclick = () => download(s); li.append(d); } return li;
 }
-const bestOf = (s) => ['extreme', 'hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
+const bestOf = (s) => ['mine', 'extreme', 'hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
 function songsList() { $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
 
 // ---- finding a song. Audius (a free music site) gives whole songs as sound, so every tile sits on a note that was heard.
@@ -124,8 +125,8 @@ const fromPhone = {
   text(t) { if (at() !== 'home') return; $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); },
   async song(name, file) {
     let f; try { const r = await fetch('from-phone/' + file); if (!r.ok) throw 0; f = new File([await r.blob()], name); } catch { this.failed(name, 'Try again.'); return; }
-    APP.done(file); phoneLoad = ''; loadLook(); if (at() !== 'game') { addFile(f); return; }
-    const s = newFile(f);   // never in the middle of a game: it waits in Your songs
+    APP.done(file); phoneLoad = ''; loadLook(); if (at() !== 'game' && at() !== 'edit') { addFile(f); return; }
+    const s = newFile(f);   // never in the middle of a game or of editing: it waits in Your songs
     if (!(await known(f).catch(() => null))) try { await db('readwrite', (t) => t.put(f, s.id)); S.songs.unshift(s); save(); } catch { say('homeMsg', 'There is not enough room on this device for the song.'); }
   },
 };
@@ -143,7 +144,7 @@ function make(s, buf, file) {
     const x = await mono(buf, 22050); if (making.get(s.id) !== M) throw new Error('stopped');
     const m = await new Promise((ok, no) => { w = new Worker('analyze.js'); w.onmessage = (e) => (e.data.error ? no(new Error(e.data.error)) : ok(e.data)); w.onerror = () => no(new Error('worker')); w.postMessage(x, [x.buffer]); }).finally(() => w.terminate());
     if (making.get(s.id) !== M) throw new Error('stopped');
-    if (m.maps.hard.length >= 8) try { await db('readwrite', (t) => t.put({ v: TILES, dur: buf.duration, maps: m.maps }, 'tiles:' + s.id)); lasting(); } catch (e) { console.warn(e); m.lost = true; }
+    if (m.maps.hard.length >= 8) try { await db('readwrite', (t) => t.put({ v: TILES, dur: buf.duration, maps: m.maps, beats: m.beats }, 'tiles:' + s.id)); lasting(); } catch (e) { console.warn(e); m.lost = true; }
     return m;
   };
   return (M.done = Promise.race([work(), stopped]).finally(() => { if (making.get(s.id) === M) making.delete(s.id); offer(); }));
@@ -195,7 +196,7 @@ $('keep').onclick = () => download(cur.s);
 function head(s) {
   $('title').textContent = s.title; $('artist').textContent = s.artist; $('title').dir = $('artist').dir = 'auto'; $('art').replaceChildren(pic(s)); paint(s);
   $('glow').hidden = !s.art; $('glow').onerror = () => ($('glow').hidden = true); if (s.art) $('glow').src = s.art; $('page').hidden = !s.page; if (s.page) $('page').href = s.page;
-  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = true; $('keep').hidden = !s.au; loadLook(); levels(); timing();
+  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = $('toEdit').disabled = true; $('toEdit').textContent = 'Make my own map'; $('keep').hidden = !s.au; loadLook(); levels(); timing();
 }
 async function openSong(s, file) {
   const me = (want = Symbol()); drop(s.id); cur = { s }; $('q').value = ''; typed(); go('song'); head(s);
@@ -214,7 +215,8 @@ async function openSong(s, file) {
       if (want === me) say('songMsg', 'Making the tiles, only the first time…'); m = await make(s, buf, file);
     }
     if (m.maps.hard.length < 8) throw new Error('quiet');
-    if (want === me) { cur = { s, buf, maps: m.maps }; say('songMsg', m.lost ? 'You can play it now, but the tiles could not be kept on this device. They will be made again next time.' : ''); levels(); $('play').disabled = false; }
+    const own = await db('readonly', (t) => t.get('mine:' + s.id)).catch(() => null);
+    if (want === me) { cur = { s, buf, maps: own ? { ...m.maps, mine: own.notes } : m.maps, beats: m.beats }; level = own && s.mine ? 'mine' : S.level; say('songMsg', m.lost ? 'The tiles could not be kept on this device, so they will be made again next time.' : ''); levels(); $('play').disabled = $('toEdit').disabled = false; }
     if (file) { try { await db('readwrite', (t) => t.put(file, s.id)); lasting(); } catch { if (want === me) say('songMsg', 'You can play it now, but there was no room to keep the file for next time.'); return; } }
     if (want !== me && !file) return; S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo'; else if (at() === 'home') songsList();
   } catch (e) {
@@ -222,18 +224,18 @@ async function openSong(s, file) {
     say('songMsg', { format: 'This file cannot be played here. Try an MP3 or M4A file.', long: 'This file is over 15 minutes long. Pick a shorter one.', quiet: 'No clear notes were heard in this one. Try another song.', gone: 'The file is no longer on this device. Open it again.' }[e.message] || trouble(e));
   }
 }
-function levels() { document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = S.level = l; save(); levels(); }; }); }
+function levels() { const own = !!(cur && cur.maps && cur.maps.mine); if (level === 'mine' && !own) level = S.level; $('toEdit').textContent = own ? 'Edit my map' : 'Make my own map'; document.querySelector('[data-l=mine]').hidden = !own; document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps && cur.maps[l] ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = l; if (l !== 'mine') S.level = l; if (cur) cur.s.mine = l === 'mine'; save(); levels(); }; }); }
 const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
 const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
 // how fast the tiles fall: the player's choice, for all songs; the notes stay on the beat
-const pace = (d = 0) => { S.speed = Math.max(0.6, Math.min(2.5, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
+const pace = (d = 0) => { S.speed = Math.max(0.4, Math.min(2, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
 pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
-$('play').onclick = $('again').onclick = $('again1').onclick = play; $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = $('done').onclick = home;
+$('play').onclick = $('again').onclick = play; $('again1').onclick = () => (trial === null ? play() : tryOut()); $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = () => (trial === null ? home() : tried()); $('done').onclick = home;
 function result(r) {
   const k = cur.s.id + '/' + level, old = S.best[k] || 0, all = r.tally[3] === 0, n = STARS.filter((x) => r.share >= x).length;
   if (r.score > old) { S.best[k] = r.score; save(); }

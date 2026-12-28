@@ -12,8 +12,9 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Not YouTube:** a page cannot hear a video, and YouTube does not allow hiding it. Versions 2 to 4 did it by guessing the beat, and it was not good enough.
 - **Music file:** the whole song. The file stays on the device.
 - **Share menu (Android, installed):** a music file or a link shared to Keyfall opens in it. `sw.js` receives it.
-- **Tile speed:** 0.6 to 2.5 times the normal one, on the song page and in a paused game. It only changes how fast tiles fall, not the notes.
+- **Tile speed:** 0.4 to 2 times the normal one, on the song page and in a paused game. It only changes how fast tiles fall, not the notes.
 - **Swipe:** a finger that slides into another column clicks the next tile there too. One finger can go on from tile to tile without lifting.
+- **Your own maps (`edit.js`):** an editor on the song page. Tap to add a tile, drag it or its end, tap along with the song, try it from any point, undo. Starts empty or from the game's own tiles. Kept on the device as `mine:` + song, apart from the made tiles, so a new TILES number does not touch them.
 - **Long tiles:** where a note of the tune is held. Its overtones are followed, so drums over it do not end it; the next note of the tune does. Drum hits during a long tile get no tile.
 - **Score:** 100, 70 or 40 a tile (within 45 ms, within 90 ms, or any time the tile touches the line), up to double for tiles in a row, and up to 50 for holding a long tile.
 

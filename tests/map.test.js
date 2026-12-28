@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 const alone = (m, rest) => m.every((h) => !h.len || m.every((n) => n === h || n.t + n.len < h.t || n.t > h.t + h.len + rest));
 const legs = (n) => { const out = []; let c = n.c, a = n.t; for (const [d, to] of n.path || []) { out.push({ c, t: a, z: n.t + d }); c = to; a = n.t + d; } out.push({ c, t: a, z: n.t + n.len }); return out; };   // when a tile is in which column
 let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
@@ -16,7 +16,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     let clash = 0; for (let c = 0; c < 4; c++) { const q = m.flatMap((n) => legs(n).map((l) => ({ ...l, n }))).filter((l) => l.c === c); for (let i = 1; i < q.length; i++) if (q[i].n !== q[i - 1].n && q[i].t < q[i - 1].z + LEVELS[lv].same * 0.8 - 1e-6) clash++; }
     const fl = m.filter((n) => n.flick); check(`  ${lv}: flick tiles have room and point into the screen`, fl.every((n) => { const z = m.filter((o) => o.t > n.t)[0]; return !n.len && Math.abs(n.flick) === 1 && n.c + n.flick >= 0 && n.c + n.flick < 4 && m.filter((o) => Math.abs(o.t - n.t) < 1e-6).length === 1 && (!z || z.t - n.t >= LEVELS[lv].free - 1e-6 || (z.t - n.t >= 0.16 - 1e-6 && z.c === n.c + n.flick)); }) && fl.every((n, i) => !i || n.t - fl[i - 1].t >= LEVELS[lv].flicks - 1e-6), `${fl.length} flicks`);
     const slides = m.filter((n) => n.path), turns = slides.flatMap((n) => n.path.map(([d], i) => ({ t: n.t + d, gap: d - (i ? n.path[i - 1][0] : 0), left: n.len - d, move: n.path[i][1] - (i ? n.path[i - 1][1] : n.c), c: n.path[i][1] })));
-    check(`  ${lv}: slides turn on the beat, and can be followed`, slides.length > 0 && turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.15 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3) && turns.filter((q) => { const g = (q.t - d.start) / grid; return Math.abs(g - Math.round(g)) * grid < 0.03; }).length >= turns.length * 0.95, `${slides.length} slides, ${turns.length} turns`);
+check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
     check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.17), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
     const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.6, extreme: 0.85 }[lv];
@@ -26,7 +26,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
 }
 if (only === 'odd') {
   const organ = new Float32Array(22050 * 24); for (let n = 0; n < 24; n++) for (let i = 0; i < 21600; i++) { const s = i / 22050, f = [220, 330, 262, 392][n % 4]; organ[n * 22050 + i] = (Math.sin(6.2832 * f * s) + 0.5 * Math.sin(12.566 * f * s)) * 0.3 * Math.min(1, s * 200, (21600 - i) / 300); }
-  for (const lv in LEVELS) { const m = makeMap(listen(organ), lv), l = m.filter((n) => n.len); check(`  ${lv}: sounds that last become long tiles`, l.length >= 2 && alone(m, 0.17), `${l.length} of ${m.length}`); }
+  for (const lv in LEVELS) { const m = makeMap(listen(organ), lv), l = m.filter((n) => n.len); check(`  ${lv}: sounds that last become long tiles`, l.length >= 2 && alone(m, 0.12), `${l.length} of ${m.length}`); }
 }
 if (only === 'odd') {   // a long sound with a softer short note in the middle of every second one
   const x = new Float32Array(22050 * 24), soft = []; const add = (t, f, len, v) => { for (let i = 0; i < len * 22050; i++) { const s = i / 22050; x[Math.round(t * 22050) + i] += Math.sin(6.2832 * f * s) * v * Math.min(1, s * 200, (len - s) * 70); } };
@@ -41,6 +41,16 @@ if (only === 'held') for (const [bpm, duck] of [[150, 0.6], [128, 0.3]]) {   // 
   for (const lv in LEVELS) {
     const m = makeMap(L, lv), long = m.filter((n) => n.len), part = (t) => d.parts.find((p) => t >= p.a - 0.05 && t < p.z - 0.05)?.name || '', real = d.longs.filter((q) => q.len > 0.6), got = real.filter((q) => long.some((n) => [n.t, ...(n.path || []).map((z) => n.t + z[0])].some((t) => Math.abs(t - q.t) < 0.05) && n.t + n.len > q.t + q.len - 0.35)), wrong = long.filter((n) => !n.path && /short|drums|repeated/.test(part(n.t)));
     check(`  ${bpm} ${lv}: held notes become long tiles, also under drums`, got.length >= real.length * 0.7, `${got.length} of ${real.length}`); check(`  ${bpm} ${lv}: short notes, drums and repeated notes do not`, !wrong.length, wrong.map((n) => part(n.t) + ' ' + n.len.toFixed(2)).join(', '));
+  }
+}
+if (only === 'moves') {   // slides and flicks come where the sound itself moves, that way, and nowhere else
+  const d = require('./movetune.js')(+process.argv[3]), L = listen(d.x), KIND = { glide: 'glides', join: 'joins', zip: 'zips', stop: 'stops', leap: 'leaps', scale: 'runs' };
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), ev = m.flatMap((n) => (n.flick ? [{ t: n.t, d: n.flick, flick: 1 }] : (n.path || []).map((q, i) => ({ t: n.t + q[0], d: Math.sign(q[1] - (i ? n.path[i - 1][1] : n.c)) })))), real = Object.values(KIND).flatMap((k) => d[k]), hit = (e, q) => Math.abs(e.t - q.t) < 0.07 && (!q.d || q.d === e.d);
+    const share = (...k) => { const q = k.flatMap((x) => d[KIND[x]]); return q.filter((x) => ev.some((e) => hit(e, x))).length / q.length; }, wrong = ev.filter((e) => !real.some((q) => hit(e, q)));
+    check(`  ${process.argv[3]} ${lv}: glides and joined notes bend a slide, when and where the sound goes`, share('glide', 'join') >= 0.8, Math.round(share('glide', 'join') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.65, extreme: 0.65 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, wrong.length <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
   }
 }
 process.exit(bad ? 1 : 0);

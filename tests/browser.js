@@ -32,7 +32,7 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
   });
   await p.goto(srv.url);
   if (only === 'again') {   // tiles are made once for each song, whatever you do meanwhile
-    const count = () => p.addInitScript(() => { window.made = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); made++; } }; }), file = (name) => ({ name, mimeType: 'audio/wav', buffer: wav(12) }), is = (id) => p.waitForFunction((id) => at() === 'song' && cur && cur.maps && cur.s.title === id && !document.getElementById('play').disabled, id, { timeout: 30000 });
+    const count = () => p.addInitScript(() => { window.made = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); made++; } }; }), file = (name) => ({ name, mimeType: 'audio/wav', buffer: wav(30) }), is = (id) => p.waitForFunction((id) => at() === 'song' && cur && cur.maps && cur.s.title === id && !document.getElementById('play').disabled, id, { timeout: 30000 });
     await count(); await p.reload(); await p.setInputFiles('#file', file('Tune.wav')); await p.waitForFunction(() => made === 1); await $(() => home());
     check('leaving happened before the tiles were ready', await $(() => making.size === 1 && !S.songs.some((s) => s.file))); await p.waitForFunction(() => at() === 'home' && document.querySelector('#songs li').innerText.includes('Tune'), null, { timeout: 30000 }); check('a song you left while its tiles were made is kept', true);
     await p.click('#songs li button'); await is('Tune'); check('and its tiles are not made again', await $(() => made === 1));

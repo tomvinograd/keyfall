@@ -3,7 +3,8 @@
 A piano tiles game that makes its own maps: pick a song, and its notes become falling tiles. An installable site, no server.
 Play: https://tomvinograd.github.io/keyfall/
 
-- **Spotify link:** Spotify only says which song it is (its public oEmbed service). Apps cannot read Spotify's sound. The sound is the free 30-second clip of the same song from Apple's iTunes Search service.
+- **Song name:** `docs/songs.txt` lists about 38,000 songs with their YouTube video, made from Wikidata (CC0) by `tools/catalog.py`. Other songs are found at Apple, and the player chooses the video once.
+- **Spotify link:** only says which song it is (its public oEmbed service). Apps cannot read Spotify's sound.
 - **YouTube link:** the whole song. The video plays in YouTube's own player above the tiles, never covered. A page cannot hear a video, so Apple's clip of the same song gives the tempo and note pattern, 8 taps from the player place the beat, and each game corrects it a little (`whole.js`, `tube.js`).
 - **Music file:** the whole song. The file stays on the device.
 - **Score:** 100, 70 or 40 a tile (within 45, 90 or 140 ms), up to double for tiles in a row, and up to 50 for holding a long tile.

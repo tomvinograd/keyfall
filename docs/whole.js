@@ -22,8 +22,8 @@ function spread(pattern, level, { per, phase }, from, to) {
   const k0 = Math.ceil((Math.max(1.2, from) - phase) / per - 1e-6);
   for (let turn = 0; phase + (k0 + turn * len) * per < to; turn++) for (const n of P) {
     const t = phase + (k0 + turn * len + n.b) * per, c = turn % 2 ? 3 - n.c : n.c; let l = n.len * per;
-    if (t + l > to || t - end[c] < 0.24) continue;
-    if (l && t < held + 0.05) l = 0; if (l) held = t + l;
+    if (t + l > to || t - end[c] < 0.24 || t < held + 0.1) continue;   // held: nothing else while a long tile is held
+    if (l) held = t + l;
     out.push({ t, c, len: l }); end[c] = t + l;
   }
   return out;

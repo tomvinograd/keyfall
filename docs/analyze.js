@@ -96,13 +96,14 @@ function listen(x) {   // x = one channel at RATE
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub };
 }
 
-// holds = how many tiles may be long, over = other tiles may come while one is held (for the other thumb)
+// holds = how many tiles may be long, hold = the longest one, in beats
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { gap: 0.3, rate: 1.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, over: false },
-  normal: { gap: 0.18, rate: 3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.28, over: true },
-  hard: { gap: 0.11, rate: 5, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.2, over: true },
+  easy: { gap: 0.3, rate: 1.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.18, hold: 2 },
+  normal: { gap: 0.18, rate: 3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.11, hold: 2 },
+  hard: { gap: 0.11, rate: 5, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.07, hold: 1.5 },
 };
+const FREE = 0.18;   // after a long tile: time to lift the finger
 const SAME = 0.3;   // two tiles in one column are never closer than this
 
 function makeMap(L, level) {
@@ -131,21 +132,22 @@ function makeMap(L, level) {
   // 3. columns: higher sounds go right, lower ones go left, compared with the tiles around
   const last = [-9, -9, -9, -9]; let prev = 1, heldTo = -9, holds = 0;
   const strong = notes.filter((o) => o.main).map((o) => o.s).sort((a, b) => b - a), out = [], pairMin = strong[Math.floor(notes.length * C.pairs)] ?? 1e9;
+  let quiet = -9;   // no tile before this: a finger is holding
   notes.forEach((o, i) => {
+    if (o.t < quiet) return;
     const w = notes.slice(Math.max(0, i - 6), i + 7), rank = w.filter((q) => q.p < o.p).length / Math.max(1, w.length - 1);
     let c = clamp(Math.floor(rank * 4), 0, 3); const before = notes[i - 1], next = notes[i + 1];
     if (before && c === prev && Math.abs(o.p - before.p) > 0.02) c = clamp(c + (o.p > before.p ? 1 : -1), 0, 3);
     if (o.t - last[c] < SAME || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= SAME).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
-    // 4. long tiles: the sound carries on. Alone on easy; on the other levels the next tiles may come beside them
-    const gap = (next ? next.t : L.dur) - o.t; let len = 0;
-    if (o.t > heldTo + 0.1 && holds < 1 + out.length * C.holds && (o.main || gap > o.beat * 0.9)) {
+    // 4. long tiles: the sound carries on. Nothing else comes while one is held; weaker notes in that time are left out
+    let gap = (next ? next.t : L.dur) - o.t, len = 0;
+    if (holds < 1 + out.length * C.holds && (o.main || gap > o.beat * 0.9)) {
       const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
-      const start = e(o.t, o.t + 0.12), room = C.over ? Math.min(o.beat * 2, L.dur - o.t - 0.1) : Math.min(gap - 0.16, o.beat * 4); let on = 0.1;
+      const start = e(o.t, o.t + 0.12), wall = notes.slice(i + 1).find((q) => q.s > o.s * 1.7 && q.t > o.t + 0.3), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
       while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
-      on = Math.min(on, room); if (C.over && gap > o.beat) on = Math.min(on, gap - 0.12);
-      if (on > Math.max(0.4, o.beat * 0.6)) { len = on; holds++; }
+      on = Math.min(on, room); if (on > Math.max(0.45, o.beat * 0.7)) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
     }
     out.push({ t: o.t, c, len }); last[c] = o.t + len;
     // 5. two at once on the strongest beats
@@ -169,10 +171,10 @@ function pattern(L, maps) {
       const at = i + Math.round((o.t - b[i]) / (b[i + 1] - b[i]) * L.sub) / L.sub, key = at + '/' + o.c; if (at < 0 || at >= len || seen.has(key)) continue;
       seen.add(key); levels[l].push({ b: at, c: o.c, len: Math.round(o.len / (a / q) * 4) / 4 });
     }
-    levels[l].sort((x, y) => x.b - y.b);
+    levels[l].sort((x, y) => x.b - y.b); levels[l].forEach((o, i, all) => { const q = all.slice(i + 1).find((z) => z.b > o.b); if (o.len && q) o.len = Math.min(o.len, q.b - o.b - 0.25); if (o.len < 0.5) o.len = 0; });
   }
   return { per: a / q, len, levels };
 }
 const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, maps: m, pattern: pattern(L, m) }; };
-if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, listen, makeMap, pattern, allMaps };
+if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, FREE, listen, makeMap, pattern, allMaps };
 else if (typeof WorkerGlobalScope !== 'undefined') onmessage = (e) => { try { postMessage(allMaps(e.data)); } catch (x) { postMessage({ error: String(x) }); } };

@@ -23,12 +23,11 @@
   <header><h1>Keyfall</h1><button id="install" class="small" hidden>Install</button></header>
   <form id="find">
     <label for="q">Play any song</label>
-    <div class="row"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Paste a link, or type a song"><button class="main">Find</button></div>
-    <p class="dim">A YouTube link plays the whole song. Spotify links and song names work too.</p>
+    <div class="row"><div class="field"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Song or singer"><button type="button" id="clear" aria-label="Clear" hidden>×</button></div><button class="main">Search</button></div>
   </form>
   <p id="homeMsg" class="msg" role="status" hidden></p>
-  <h2>Your songs</h2>
-  <ul id="songs"></ul>
+  <section id="matches" hidden><ul id="listed" class="hits"></ul><h2 id="moreHead" hidden>More songs <small>You choose the YouTube video</small></h2><ul id="more" class="hits"></ul></section>
+  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><p class="dim">YouTube and Spotify links work in the search box too.</p></section>
   <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
   <footer><button id="pick" class="link">Open a music file</button><button id="about" class="link">About and privacy</button><span id="ver"></span></footer>
 </main>
@@ -36,20 +35,19 @@
   <header><button class="back small">Back</button></header>
   <h1>Which song is it?</h1>
   <p id="foundMsg" class="dim" role="status"></p>
-  <ul id="hits"></ul>
+  <ul id="hits" class="hits"></ul>
   <button id="none" class="big" hidden>None of these, I will tap the beat</button>
 </main>
 <main id="song">
   <img id="glow" alt="" aria-hidden="true">
   <header><button class="back small">Back</button><button id="forget" class="small">Remove</button></header>
-  <div class="card"><div id="art"></div><h1 id="title"></h1><p id="artist"></p><p id="kind"></p></div>
+  <div class="card"><div id="art"></div><h1 id="title"></h1><p id="artist"></p></div>
   <p id="songMsg" class="msg" role="status" hidden></p>
   <div id="levels" role="radiogroup" aria-label="Difficulty">
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button>
   </div>
   <button id="play" class="main big" disabled>Play</button>
   <button id="rebeat" class="big" hidden>Match the beat again</button>
-  <button id="whole" class="big" hidden>Play the whole song</button>
   <form id="wholeBox" hidden>
     <p>1. <a id="ytSearch" class="btn" target="_blank" rel="noopener">Find it on YouTube</a></p>
     <p>2. Tap Share on the video, then Copy link.</p>
@@ -57,7 +55,7 @@
     <div class="row"><input id="yt" type="text" autocomplete="off" placeholder="YouTube link"><button class="main">Use</button></div>
   </form>
   <details id="timing"><summary>Sound and tiles not together?</summary><div class="timing"><span>Tile timing <b id="off"></b></span><button id="offLess" class="small" aria-label="Tiles earlier">−</button><button id="offMore" class="small" aria-label="Tiles later">+</button></div><p class="dim">With Bluetooth headphones the sound comes late: press +.</p></details>
-  <a id="apple" target="_blank" rel="noopener" hidden>Clip from Apple Music</a>
+  <a id="apple" target="_blank" rel="noopener" hidden>This song on Apple Music</a>
 </main>
 <main id="game">
   <div id="tv" hidden></div>
@@ -83,7 +81,7 @@
 <dialog id="info"><h2>About and privacy</h2>
   <p>Your songs, scores and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
   <p>Keyfall uses YouTube API Services to play videos. By playing a video you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>. YouTube may collect data when a video opens, see the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</p>
-  <p>Song searches go to Apple, and Spotify links are looked up at Spotify. Song clips are from Apple Music.</p>
+  <p>Song searches go to Apple, and Spotify links are looked up at Spotify. The tempo comes from Apple Music's song clips. The song list is made from Wikidata.</p>
   <button class="main big">OK</button></dialog>
 <script src="demo.js"></script>
 <script src="whole.js"></script>

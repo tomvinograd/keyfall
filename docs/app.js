@@ -1,12 +1,13 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 3, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 4, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
 const DEMO = { id: 'demo', title: 'First Keys', artist: 'Comes with the game' };
 let S = { songs: [DEMO], best: {}, offset: 0, level: 'easy' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('keyfall') || '{}') }; } catch {}
+S.songs = S.songs.filter((s) => s.yt || s.file || s.id === 'demo');   // version 4: only whole songs
 const save = () => { try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} };
 const db = (mode, f) => new Promise((ok, no) => {
   const o = indexedDB.open('keyfall', 1); o.onupgradeneeded = () => o.result.createObjectStore('files'); o.onerror = () => no(o.error);
@@ -53,53 +54,97 @@ const tiny = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin
 const apart = (a, b) => { if (!a || !b) return 255; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
 function trouble(e) { return !navigator.onLine ? 'You are offline. Songs from files and First Keys still work.' : e.status === 403 || e.status === 429 ? 'Too many searches in a short time. Wait a minute and try again.' : e.status ? 'The song search is not working right now. Try again in a few minutes.' : 'No answer from the internet. Check the connection and try again. Songs from files and First Keys work without it.'; }
 
-let asked = 0;
+// ---- the song list: 38,000 songs with their YouTube video (tools/catalog.py), searched on the device
+const YT_KEY = '';   // a Google key here would let the game look up videos for songs that are not in the list
+const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[\p{M}'’`"“”״׳]/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+let listing = null;
+const loadList = () => (listing ||= (async () => {
+  const r = await fetch('songs.txt'); if (!r.ok) throw new Error('list'); const lines = (await r.text()).trim().split('\n'), out = [];
+  for (let i = 0; i < lines.length; i++) { const [t, th, a, ah, y] = lines[i].split('\t'); out.push({ t, th, a, ah, y: y.split(' '), k: ` ${norm(`${t} ${th} ${a} ${ah}`)} `, kt: norm(t), kh: norm(th) }); if (i % 3000 === 2999) await new Promise((z) => setTimeout(z)); }
+  return out;
+})().catch((e) => { listing = null; throw e; }));
+async function lookup(text, most = 40) {
+  const list = await loadList(), q = norm(text), words = q.split(' '), tiers = [[], [], [], []]; if (!q) return [];
+  for (const c of list) if (words.every((w) => c.k.includes(' ' + w))) tiers[c.kt === q || c.kh === q ? 0 : (c.kt + ' ').startsWith(q + ' ') || (c.kh + ' ').startsWith(q + ' ') ? 1 : c.kt.startsWith(q) || c.kh.startsWith(q) ? 2 : 3].push(c);
+  return tiers.flat().slice(0, most);
+}
+async function listed(title, artist) { const t = norm(title.replace(/\s*[([].*$| - .*$/, '')), who = artist.split(/,|&/).map(norm).filter(Boolean); return (await loadList()).find((c) => (c.kt === t || c.kh === t) && who.some((w) => c.k.includes(` ${w} `))); }
+const shown = (c, hebrew) => ({ title: (hebrew && c.th) || c.t, artist: (hebrew && c.ah) || c.a, art: `https://i.ytimg.com/vi/${c.y[0]}/mqdefault.jpg` });
+
+let asked = 0, typing = 0;
+$('q').addEventListener('focus', () => loadList().catch(() => {}));
+$('q').oninput = () => { clearTimeout(typing); typing = setTimeout(() => typed(false), 120); };
+$('clear').onclick = () => { $('q').value = ''; typed(false); $('q').focus(); };
+async function typed(sent) {
+  const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; $('mine').hidden = !!text; $('matches').hidden = !text; $('more').replaceChildren(); $('moreHead').hidden = true; if (!sent) say('homeMsg');
+  if (!text || /https?:|spotify:/i.test(text)) { $('listed').replaceChildren(); $('mine').hidden = false; return; }
+  let hits = []; const hebrew = /[\u0590-\u05ff]/.test(text);
+  try { hits = await lookup(text); } catch { if (me === asked) say('homeMsg', 'The song list did not load. Check the connection and try again.'); return; }
+  if (me !== asked) return; $('listed').dir = $('more').dir = hebrew ? 'rtl' : 'ltr'; $('listed').replaceChildren(...hits.map((c) => row(shown(c, hebrew), '', () => take(c, null, shown(c, hebrew)))));
+  if (!sent) { if (hits.length < 4) typing = setTimeout(() => $('q').value.trim() === text && typed(true), 900); return; }
+  if (!hits.length) say('homeMsg', 'Looking for the song…');
+  let more = []; try { more = await search(text); } catch (e) { if (me === asked) say('homeMsg', hits.length ? '' : trouble(e)); return; }
+  const free = []; for (const s of more) if (!(await listed(s.title, s.artist)) && !free.some((f) => plain(f.title) === plain(s.title) && f.artist === s.artist)) free.push(s);
+  if (me !== asked) return; say('homeMsg', hits.length || free.length ? '' : `Nothing found for “${text}”. Check the spelling, or paste a YouTube link.`);
+  $('moreHead').hidden = !free.length; $('more').replaceChildren(...free.slice(0, 15).map((s) => row(s, '', () => take(null, s, s))));
+}
+$('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); clearTimeout(typing); const t = $('q').value.trim(); if (!t) $('q').focus(); else if (/https?:|spotify:/i.test(t)) link(t); else typed(true); };
+
+// which of Apple's clips is this song? Not a remix or a live version, unless the name says so
+function clipOf(list, names, raw) {
+  const all = ' ' + plain(names) + ' ', has = (t) => plain(t) && all.includes(' ' + plain(t) + ' '), extra = (s) => s.title.replace(/[([]?(feat|ft|with)\b.*$/i, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !raw.toLowerCase().includes(w)).length;
+  return list.filter((s) => has(s.title) && s.artist.split(/,|&/).some(has)).sort((a, b) => extra(a) - extra(b))[0];
+}
+const aboutVideo = (id) => json(`https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}&format=json`);
+// a chosen song: find a video that works, and the clip that gives its tempo. c = from the list, clip = from Apple
+async function take(c, clip, look) {
+  go('song'); const me = (want = Symbol()); head(look); say('songMsg', 'Finding the video…');
+  try {
+    if (!c) c = await listed(clip.title, clip.artist).catch(() => null);
+    let ids = c ? c.y : []; const old = S.songs.find((s) => s.yt && ids.includes(s.yt)); if (want !== me) return; if (old) return openSong(old);
+    if (!ids.length && YT_KEY) ids = (await json(`https://www.googleapis.com/youtube/v3/search?part=id&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=3&q=${encodeURIComponent(look.artist + ' ' + look.title)}&key=${YT_KEY}`)).items.map((i) => i.id.videoId);
+    const clips = clip ? Promise.resolve(clip) : (async () => { const names = `${c.t} ${c.th} ${c.a} ${c.ah}`, one = c.a.split(',')[0]; for (const q of [c.t + ' ' + one, c.th && c.th + ' ' + (c.ah || one).split(',')[0]]) if (q) { const s = clipOf(await search(q).catch(() => []), names, c.t + ' ' + c.th); if (s) return s; } return null; })();
+    const good = (await Promise.all(ids.map((id) => aboutVideo(id).then((v) => ({ id, v }), () => null)))).filter(Boolean); clip = await clips; if (want !== me) return;
+    if (!good.length) {   // no video that works, or no internet?
+      const net = !ids.length || (await aboutVideo('dQw4w9WgXcQ').then(() => true, () => false)); if (want !== me) return;
+      return net ? needVideo({ ...(clip || look) }) : say('songMsg', trouble({}));
+    }
+    openSong({ ...madeOf(good[0].id, clip, good[0].v), title: look.title, artist: look.artist, alts: good.slice(1).map((g) => g.id) });
+  } catch (e) { if (want === me) { console.warn(e); say('songMsg', trouble(e)); } }
+}
+function needVideo(s, why) { want = Symbol(); cur = { s }; head(s); $('levels').hidden = $('play').hidden = true; $('wholeBox').hidden = false; $('yt').value = ''; $('ytSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(s.artist + ' ' + s.title); say('songMsg', why || 'This song has no video in the list yet. Choose one, and the game keeps it for next time.'); }
+
+// ---- links
 const tubeId = (t) => (t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:\S*?&)?v=|shorts\/|embed\/|live\/|v\/))([\w-]{11})/i) || [])[1];
-async function find(text) {
-  text = text.trim(); if (!text) { $('q').focus(); return; }
-  if (tubeId(text)) return findTube(tubeId(text)); if (/youtu\.?be/i.test(text) && /https?:/.test(text)) { asked++; say('homeMsg', 'This YouTube link is not one video. Open the song, then Share, Copy link.'); return; }
-  const me = ++asked, link = text.match(/(https?:\/\/\S*(?:spotify\.(?:com|link)|spoti\.fi)\/\S+|spotify:\w+:\w+)/i); let term = text, sp = null;
-  if (link) {
-    const kind = (link[0].match(/(track|album|playlist|artist|episode|show)[/:]/) || [])[1];
-    if (kind && kind !== 'track') { say('homeMsg', `That link is a Spotify ${kind}. Open one song in Spotify, then Share, Copy link.`); return; }
-    say('homeMsg', 'Asking Spotify which song this is…');
-    try { sp = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(link[0])); }
-    catch (e) { if (me === asked) say('homeMsg', navigator.onLine ? 'Spotify did not recognise this link. Copy it again, or type the song name.' : trouble(e)); return; }
-    term = sp.title.replace(/\s*[([](feat|ft|with)\b.*?[)\]]/gi, '').replace(/ - .*(remaster|version|edit|mix|live|mono|stereo).*$/i, '');
-  }
-  if (me !== asked) return; say('homeMsg', 'Looking for the song…');
-  let list; try { list = await search(term); } catch (e) { if (me === asked) say('homeMsg', trouble(e)); return; }
-  if (me !== asked) return;
-  if (!list.length) { say('homeMsg', `No playable clip found for “${term}”. Try the song name with the artist, or open a music file.`); return; }
-  if (sp) {   // the same cover picture = the same release
-    const ref = sp.thumbnail_url && (await tiny(sp.thumbnail_url)), far = ref ? await Promise.all(list.map((s) => tiny(s.art.replace('300x300', '60x60')).then((d) => apart(ref, d)))) : [];
-    if (me !== asked) return;
-    far.length && console.debug('covers', far.map((d) => d.toFixed(0)).join(' ')); list.forEach((s, i) => { s.same = far[i] < 18 && plain(s.title) === plain(term); s.rank = (s.same ? 0 : 2) + (plain(s.title) === plain(term) ? 0 : 1); }); list.sort((a, b) => a.rank - b.rank);
-  }
-  say('homeMsg'); const sure = list.some((s) => s.same);
-  $('none').hidden = true; $('foundMsg').textContent = !sp ? '' : sure ? '' : `Spotify gave only the name, “${term}”. If your song is not here, go back and type the name with the artist.`;
-  $('hits').replaceChildren(...list.map((s) => { const { same, rank, ...keep } = s; return row(s, same ? 'Your link' : '', () => openSong(keep)); })); go('found');
+async function link(text) {
+  if (tubeId(text)) return findTube(tubeId(text)); const me = ++asked, sl = text.match(/(https?:\/\/\S*(?:spotify\.(?:com|link)|spoti\.fi)\/\S+|spotify:\w+:\w+)/i);
+  if (!sl) { say('homeMsg', /youtu\.?be/i.test(text) ? 'This YouTube link is not one video. Open the song, then Share, Copy link.' : 'Only YouTube and Spotify links work here. You can also type the song name.'); return; }
+  const kind = (sl[0].match(/(track|album|playlist|artist|episode|show)[/:]/) || [])[1]; if (kind && kind !== 'track') { say('homeMsg', `That link is a Spotify ${kind}. Open one song in Spotify, then Share, Copy link.`); return; }
+  say('homeMsg', 'Asking Spotify which song this is…'); let sp, list;
+  try { sp = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(sl[0])); } catch (e) { if (me === asked) say('homeMsg', navigator.onLine ? 'Spotify did not recognise this link. Copy it again, or type the song name.' : trouble(e)); return; }
+  const term = sp.title.replace(/\s*[([](feat|ft|with)\b.*?[)\]]/gi, '').replace(/ - .*(remaster|version|edit|mix|live|mono|stereo).*$/i, '');
+  if (me !== asked) return; try { list = await search(term); } catch (e) { if (me === asked) say('homeMsg', trouble(e)); return; }
+  const ref = sp.thumbnail_url && (await tiny(sp.thumbnail_url)), far = ref ? await Promise.all(list.map((s) => tiny(s.art.replace('300x300', '60x60')).then((d) => apart(ref, d)))) : [];   // the same cover picture = the same release
+  if (me !== asked) return; say('homeMsg'); const same = list.find((s, i) => far[i] < 18 && plain(s.title) === plain(term)); if (same) return take(null, same, same);
+  if (!list.length) { say('homeMsg', `“${term}” was not found. Type the song name with the singer.`); return; }
+  list.sort((a, b) => (plain(b.title) === plain(term)) - (plain(a.title) === plain(term))); $('none').hidden = true; $('foundMsg').textContent = `Spotify gave only the name, “${term}”.`; $('hits').replaceChildren(...list.map((s) => row(s, '', () => take(null, s, s)))); go('found');
 }
 // a YouTube link: its name leads to Apple's clip, which gives the tempo and the note pattern for the whole video
 const cleanName = (t) => t.replace(/[([][^)\]]*(official|video|audio|lyric|remaster|visuali|4k|\bhd\b|\bhq\b|\bmv\b|m\/v|live|clip|קליפ|רשמי|מילים)[^)\]]*[)\]]/gi, ' ').replace(/\s[|｜].*$/, ' ').replace(/\b(official (music )?(video|audio)|lyrics?( video)?)\b|הקליפ הרשמי|קליפ רשמי/gi, ' ').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
 const madeOf = (id, clip, v) => ({ ...(clip || { title: cleanName(v.title), artist: v.author_name, art: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }), id: 'y' + id, clip: clip ? clip.clip || clip.id : '', yt: id });
 async function findTube(id, forSong) {
   const me = ++asked, old = S.songs.find((s) => s.yt === id), box = forSong ? 'songMsg' : 'homeMsg'; if (old) { say(box); openSong(old); return; }
-  const wait = !forSong && S.pending && Date.now() - S.pending.at < 30 * 60000 ? S.pending.song : null, clip = forSong || wait;
+  const wait = !forSong && S.pending && Date.now() - S.pending.at < 30 * 60000 ? S.pending.song : null, known = forSong || wait;
   say(box, 'Asking YouTube about this video…'); let v;
-  try { v = await json(`https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}&format=json`); }
-  catch (e) { if (me === asked) say(box, navigator.onLine ? 'YouTube did not open this video for the game. It may be private, or not allowed outside YouTube. Try another video of the song.' : trouble({})); return; }
-  if (me !== asked) return; if (clip) { delete S.pending; save(); say(box); openSong(madeOf(id, clip, v)); return; }
+  try { v = await aboutVideo(id); } catch (e) { if (me === asked) say(box, navigator.onLine ? 'YouTube did not open this video for the game. It may be private, or not allowed outside YouTube. Try another video of the song.' : trouble({})); return; }
+  if (me !== asked) return;
+  if (known) { delete S.pending; save(); say(box); openSong(known.url ? madeOf(id, known, v) : { ...madeOf(id, null, v), title: known.title, artist: known.artist }); return; }
   const name = cleanName(v.title), who = v.author_name.replace(/\s*-\s*Topic$|VEVO$|Official$/gi, '').trim(), term = / [-–—] /.test(name) || plain(name).includes(plain(who)) ? name.replace(/ [-–—] /g, ' ') : who + ' ' + name; let list = [];
   say(box, 'Looking for the song…'); try { list = await search(term); if (!list.length && term !== name) list = await search(name); } catch (e) { if (me === asked) say(box, trouble(e)); return; }
-  if (me !== asked) return; say(box); const all = ' ' + plain(name.replace(/ [-–—] /g, ' ') + ' ' + who) + ' ', has = (t) => plain(t) && all.includes(' ' + plain(t) + ' '), extra = (s) => s.title.replace(/[([]?(feat|ft|with)\b.*$/i, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !v.title.toLowerCase().includes(w)).length,   // words the video does not have: a remix, a live version
-    sure = list.filter((s) => has(s.title) && s.artist.split(/,|&/).some(has)).sort((a, b) => extra(a) - extra(b))[0];
-  if (sure) { openSong(madeOf(id, sure, v)); return; }
+  if (me !== asked) return; say(box); const sure = clipOf(list, name.replace(/ [-–—] /g, ' ') + ' ' + who, v.title); if (sure) { openSong(madeOf(id, sure, v)); return; }
   $('foundMsg').textContent = `For “${v.title}”. Choosing the right song gives the game its tempo.`; $('none').hidden = false; $('none').onclick = () => openSong(madeOf(id, null, v));
   $('hits').replaceChildren(...list.slice(0, 15).map((s) => row(s, '', () => openSong(madeOf(id, s, v))))); if (list.length) go('found'); else openSong(madeOf(id, null, v));
 }
-$('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); find($('q').value); };
-$('q').addEventListener('focus', () => $('q').select());
 
 // ---- music files
 $('pick').onclick = () => $('file').click();
@@ -128,12 +173,14 @@ async function bytesOf(s, file) {
     const r = (await json(`${APPLE}/lookup?id=${(s.clip || s.id).slice(1)}&country=${s.land || 'US'}`)).results[0]; if (!r || !r.previewUrl || r.previewUrl === s.url) throw e; s.url = r.previewUrl; return get(s.url);
   }
 }
-async function openSong(s, file) {
-  const me = (want = Symbol()); cur = { s }; $('q').value = ''; go('song');
+function head(s) {
   $('title').textContent = s.title; $('artist').textContent = s.artist; $('title').dir = $('artist').dir = 'auto'; $('art').replaceChildren(pic(s)); paint(s);
-  $('glow').hidden = !s.art; if (s.art) $('glow').src = s.art; $('apple').hidden = !s.page; if (s.page) $('apple').href = s.page; $('kind').textContent = s.yt ? 'Whole song, from YouTube' : s.url ? '30-second clip' : '';
-  $('whole').hidden = !s.url || !!s.yt; $('wholeBox').hidden = true; $('yt').value = ''; $('ytSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(s.artist + ' ' + s.title); $('rebeat').hidden = !s.beat; $('timing').hidden = !!s.yt;
-  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = true; $('play').textContent = 'Play'; levels(); timing();
+  $('glow').hidden = !s.art; if (s.art) $('glow').src = s.art; $('apple').hidden = !s.page; if (s.page) $('apple').href = s.page;
+  $('wholeBox').hidden = $('levels').hidden = $('play').hidden = false; $('wholeBox').hidden = true; $('rebeat').hidden = !s.beat; $('timing').hidden = !s.file && s.id !== 'demo';
+  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = true; levels(); timing();
+}
+async function openSong(s, file) {
+  const me = (want = Symbol()); cur = { s }; $('q').value = ''; typed(false); go('song'); head(s);
   if (s.hue === undefined && s.art) tiny(s.art).then((d) => { if (!d) return; let best = 0; for (let i = 0; i < 300; i += 3) { const [r, g, b] = d.slice(i, i + 3), hi = Math.max(r, g, b), c = hi - Math.min(r, g, b); if (c > best) { best = c; s.hue = Math.round(60 * (hi === r ? (g - b) / c : hi === g ? 2 + (b - r) / c : 4 + (r - g) / c) + 360) % 360; } } if (best < 24) s.hue = 205; save(); if (cur && cur.s === s && at() !== 'home') paint(s); });
   try {
     let buf; const c = sound();
@@ -168,10 +215,11 @@ function playTube() {
   const { s, pattern } = cur, per = s.url ? pattern.per : 0;
   startTube({ id: s.yt, level, hue: hueOf(s), known: !!s.beat, onEnd: result, make: (dur) => spread(pattern, level, s.beat, s.from, dur - 1.5), from: () => (s.from > 6 ? s.from - 4 : 0),
     fit: (taps) => { const f = tapFit(taps, per); if (!f) return false; s.beat = f; s.from = taps[0] - 0.1; save(); return true; },
-    onError: (e) => { stopGame(); go('song'); say('songMsg', e === 'nobeat' ? 'The video ended before the beat was found. Press Play to try again.' : e === 'net' ? 'YouTube did not load. Check the connection and try again.' : e === 100 ? 'This video is gone from YouTube. Remove the song and use another video.' : 'This video may not be played outside YouTube. Remove the song and try another video, such as a lyrics video.'); } });
+    onError: (e) => { stopGame(); go('song'); const shut = e === 100 || e === 101 || e === 150 || e === 153;
+      if (shut && s.alts && s.alts.length) { s.yt = s.alts.shift(); delete s.beat; save(); say('songMsg', 'That video may not be played here. Another one is ready: press Play.'); $('rebeat').hidden = true; return; }
+      if (shut) { needVideo(s, 'This video may not be played outside YouTube. Choose another one, such as a lyrics video.'); return; } say('songMsg', e === 'nobeat' ? 'The video ended before the beat was found. Press Play to try again.' : 'YouTube did not load. Check the connection and try again.'); } });
 }
 $('rebeat').onclick = () => { delete cur.s.beat; save(); play(); };
-$('whole').onclick = () => { $('whole').hidden = true; $('wholeBox').hidden = false; $('wholeBox').scrollIntoView({ block: 'nearest' }); };
 $('ytSearch').onclick = () => { const s = cur.s; S.pending = { song: s, at: Date.now() }; save(); };   // a video shared to Keyfall next belongs to this song
 $('wholeBox').onsubmit = (e) => { e.preventDefault(); const id = tubeId($('yt').value); if (id) findTube(id, cur.s); else say('songMsg', 'That is not a link to one YouTube video.'); };
 $('play').onclick = $('again').onclick = $('again1').onclick = play; $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = $('done').onclick = home;
@@ -198,4 +246,4 @@ $('how').querySelector('button').onclick = () => $('how').close();
 let newer = false; const fresh = () => { if (newer && (at() === 'home' || at() === 'end')) { if (at() === 'home' && !$('q').value) location.reload(); } };
 if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js'); }
 songsList();
-{ const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; find($('q').value); } }
+{ const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }

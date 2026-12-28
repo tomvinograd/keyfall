@@ -67,6 +67,10 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
           G.run = true; down(1, 2 + d); G.run = false; const hit = n.hit > 0, touches = low >= line - 2 && (len ? y(2 + len) <= line : high <= line + 2); if (hit) hits++; if (touches && !hit) wrong++;
         } out[fast + level + (len ? ' long' : '')] = [wrong, hits]; }
       G.fast = 1; return out; }); check('a tile that touches the line can always be hit, and not much longer', Object.values(r).every(([wrong, hits]) => wrong === 0 && hits < 130), say(r));
+    r = await $(async () => {
+      document.body.dataset.screen = 'game'; reset({ level: 'easy', offset: 0, hue: 200, dur: 9 }, [{ t: 5, c: 1, len: 0 }]); G.run = true; G.a = 0; G.b = performance.now(); const all = () => [0, 1, 2, 3].map((c) => +glow(c, performance.now()).toFixed(1)).join(' ');
+      const ev = (k, x) => board.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 77, clientX: x * innerWidth / 4, clientY: 500 })), out = []; ev('pointerdown', 0.5); out.push(all()); ev('pointermove', 1.5); out.push(all()); ev('pointermove', 3.5); out.push(all()); ev('pointermove', 2.5); out.push(all()); ev('pointerup', 2.5); await new Promise((z) => setTimeout(z, 300)); out.push(all()); G.run = false; return out; });
+    check('the light goes along with a swipe', r.join(' | ') === '0.8 0 0 0 | 0 0.8 0 0 | 0 0 0 0.8 | 0 0 0.8 0 | 0 0 0 0', say(r));
     r = await run([[1, 0], [1.4, 1]], [[0.98, 'Start', 0.9], [1.05, 'Move', 1.05], [1.45, 'End']]); check('a finger that moves a little is no swipe', ok(r, '10'), say(r));
     r = await run([[1, 0, 1], [2.2, 1]], [[0.98, 'Start', 0.5], [1.4, 'Move', 1.5], [2.05, 'End'], [2.18, 'Start', 1.5], [2.25, 'End']]); check('moving while holding a long tile keeps it; a tap on a swiped tile breaks no row', ok(r, '11') && r.combo === 2 && r.held[0] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.1, 'Move', 1.5], [2.05, 'End']]); check('a swipe onto a long tile, then holding it', ok(r, '11') && r.held[1] === 1, say(r));

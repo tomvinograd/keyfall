@@ -77,7 +77,7 @@ function reach(f, t) {
 }
 function follow(f, t) {   // a finger that holds a long tile keeps it; it moves on when the tile ends
   if (!G.run) return;
-  while (!G.held[f.c] && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { f.c += f.x > f.c ? 1 : -1; f.want = true; reach(f, t); }
+  while (!G.held[f.c] && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { const from = f.c; f.c += f.x > f.c ? 1 : -1; if (!touched(from)) G.flash[from] = 0; f.want = true; reach(f, t); }
   reach(f, t);
 }
 function up(c, t) {
@@ -102,11 +102,13 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+// the light in a column: on while a finger is there (a swipe takes it along), then it fades
+const glow = (c, now) => (G.held[c] || touched(c) ? 0.8 : Math.max(0, 1 - (now - G.flash[c]) / 220));
 function draw(t) {
   const g = g2, line = H * LINE, w = W / 4, v = speed(), tall = tallest(), now = performance.now(), y = (s) => line - (s - t) * v;
   const h = (G.hue ?? 200) + 70 * Math.max(0, Math.min(1, t / G.dur)), sky = g.createLinearGradient(0, 0, 0, H);   // the colour drifts as the song goes on
   sky.addColorStop(0, `hsl(${h} 62% 20%)`); sky.addColorStop(0.55, `hsl(${h + 18} 66% 44%)`); sky.addColorStop(1, `hsl(${h + 45} 82% 62%)`); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  for (let c = 0; c < 4; c++) { const f = G.held[c] ? 0.8 : 1 - (now - G.flash[c]) / 220; if (f > 0) { const b = g.createLinearGradient(0, line, 0, H * 0.15); b.addColorStop(0, `rgba(255,255,255,${0.45 * f})`); b.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = b; g.fillRect(c * w, 0, w, line); } }
+  for (let c = 0; c < 4; c++) { const f = glow(c, now); if (f > 0) { const b = g.createLinearGradient(0, line, 0, H * 0.15); b.addColorStop(0, `rgba(255,255,255,${0.45 * f})`); b.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = b; g.fillRect(c * w, 0, w, line); } }
   g.fillStyle = 'rgba(255,255,255,.16)'; for (let c = 1; c < 4; c++) g.fillRect(c * w - 0.5, 0, 1, H);
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, line - 9, W, 18); g.fillStyle = '#fff'; g.fillRect(0, line - 2, W, 4);
   const box = (x, a, ww, hh, r) => { g.beginPath(); g.roundRect(x, a, ww, Math.max(0, hh), Math.min(r, ww / 2, Math.max(0, hh / 2))); g.fill(); };
@@ -134,7 +136,7 @@ const touchAt = (e) => { const p = performance.now(), s = e.timeStamp; return ti
 const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, x: where it is, want: it slid in and has not clicked here yet }
 board.addEventListener('pointerdown', (e) => { e.preventDefault(); const x = across(e), c = Math.max(0, Math.min(3, Math.floor(x))); down(c, touchAt(e)); fingers.set(e.pointerId, { c, x, want: false }); });
 board.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f) { f.x = Math.max(0, Math.min(3.99, across(e))); follow(f, touchAt(e)); } });
-const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (G.run && !touched(f.c)) up(f.c, touchAt(e)); };
+const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (touched(f.c)) return; G.flash[f.c] = performance.now(); if (G.run) up(f.c, touchAt(e)); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift); board.addEventListener('contextmenu', (e) => e.preventDefault());
 board.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 addEventListener('keydown', (e) => { if (!G.on || e.repeat) return; if (e.key === 'Escape') { if (el('paused').hidden) pauseGame(); else resumeGame(); return; } const c = KEYS.indexOf(e.key.toLowerCase()); if (c >= 0 && G.run) down(c, touchAt(e)); });

@@ -98,7 +98,7 @@ function listen(x) {   // x = one channel at RATE
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub };
 }
 
-// How long does the tone that starts at each note go on (o.last, in seconds; 0 = a drum, or nothing new)? The tone is followed by its own
+// How long does the tone that starts at each note go on (o.last, in seconds; 0 = a drum, or nothing new; o.tone: something in it is a tone)? The tone is followed by its own
 // overtones, so drums over it do not end it. The next note of the tune does, and so does the same note played again.
 function lasting(x, peak, ons, band, edge) {
   const n = Math.max(0, Math.floor((x.length - M) / STEP) + 1), m = new Float32Array(n * TOP), re = new Float32Array(M), im = new Float32Array(M);
@@ -118,7 +118,7 @@ function lasting(x, peak, ons, band, edge) {
     const best = pk.sort((a, b) => b.w - a.w).slice(0, 8), P = best.filter((q) => q.fresh); return { P, w: sum(P), all: sum(best), k, before };
   });
   ons.forEach((o, i) => {
-    const I = info[i]; o.last = 0; if (!I.P.length || I.w < 0.4 * I.all) return;
+    const I = info[i]; o.last = 0; o.tone = I.P.length > 0; if (!I.P.length || I.w < 0.4 * I.all) return;
     let end = I.k, miss = 0;
     for (let k = I.k; k < Math.min(n, I.k + 75); k++) { let v = 0; for (const q of I.P) { const u = near(k, q.b); if (u > 1.6 * around(k, q.b)) v += Math.min(u, q.v) / q.v * q.w; } if (v >= 0.45 * I.w) { end = k; miss = 0; } else if (++miss > 3) break; }
     let e = (end * STEP + M / 2) / RATE; const slots = [...new Set(I.P.map((q) => slot(q.b)))];
@@ -136,15 +136,17 @@ function lasting(x, peak, ons, band, edge) {
 // holds = how many tiles may be long, hold = the longest one, in beats
 // faint = a sound weaker than this does not end a long tile (none: every sound ends it)
 // same = two tiles in one column are never closer than this; the height of the tiles in game.js depends on it (APART)
+// slides = how many of the long tiles go over to other columns, turns = how often one of them may do it, every = after so many seconds without one a few single notes become one, bend = seconds between its turns at least
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3 },
-  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3 },
-  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7 },
+  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, slides: 0.7, turns: 1, every: 9, bend: 0.42 },
+  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, slides: 0.75, turns: 2, every: 7, bend: 0.34 },
+  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 3, every: 6, bend: 0.25 },
+  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 4, every: 5, bend: 0.21 },
 };
 const LONG = 0.36;   // a shorter one is an ordinary tile
 const FREE = 0.18;   // after a long tile: time to lift the finger
+const BEND = 0.16;   // a slide starts to bend this many seconds before a turn, and ends as long after it, or less when turns are close (game.js)
 
 function makeMap(L, level) {
   const C = LEVELS[level], { beats, sub } = L, spots = [];
@@ -154,11 +156,11 @@ function makeMap(L, level) {
     const len = beats[i + 1] - beats[i], g = beats[i] + len * q / sub, r = Math.min(0.045, len / sub * 0.45); let o = null;
     while (j < L.ons.length && L.ons[j].t < g - 0.2) j++;
     for (let m = j; m < L.ons.length && L.ons[m].t <= g + r; m++) if (L.ons[m].t >= g - r && (!o || L.ons[m].s > o.s)) o = L.ons[m];
-    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, last: o.last, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
+    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
   }
   // clear notes between those parts get a tile too, exactly where they sound
   const seen = spots.map((s) => s.t); let y = 0;
-  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, last: o.last, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
+  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
   // 2. in every stretch of 4 beats take the strongest ones; busy parts of the song get more tiles
   const avg = L.ons.reduce((a, o) => a + o.s, 0) / (L.dur || 1), notes = [];
   for (let i = 0; i + 1 < beats.length; i += 4) {
@@ -173,9 +175,17 @@ function makeMap(L, level) {
   }
   notes.sort((a, b) => a.t - b.t);
   // 3. columns: higher sounds go right, lower ones go left, compared with the tiles around
-  const last = [-9, -9, -9, -9]; let prev = 1, heldTo = -9, holds = 0;
+  const last = [-9, -9, -9, -9]; let prev = 1, heldTo = -9, holds = 0, slides = 0, slid = 0;
   const strong = notes.filter((o) => o.main).map((o) => o.s).sort((a, b) => b - a), out = [], pairMin = strong[Math.floor(notes.length * C.pairs)] ?? 1e9;
   let quiet = -9;   // no tile before this: a finger is holding
+  const lengthOf = (o, i) => {   // how long the tile for this note may be; 0 = an ordinary one
+    const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
+    const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06 && q.s >= (C.faint || 0)), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
+    while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
+    on = Math.min(on, room);
+    if (o.last > LONG) { const after = notes.slice(i + 1).find((q) => q.t > o.t + o.last - 0.06); on = Math.max(on, Math.min(3, o.last, (after ? after.t : L.dur) - o.t - FREE)); }
+    return on > LONG ? on : 0;
+  };
   notes.forEach((o, i) => {
     if (o.t < quiet) return;
     const w = notes.slice(Math.max(0, i - 6), i + 7), rank = w.filter((q) => q.p < o.p).length / Math.max(1, w.length - 1);
@@ -184,17 +194,31 @@ function makeMap(L, level) {
     if (o.t - last[c] < C.same || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= C.same).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
+    const start = c;
     // 4. long tiles: a tone that goes on until the tune moves (o.last; drums may play over it), or any sound with silence after it
-    let gap = (next ? next.t : L.dur) - o.t, len = 0;
-    if (holds < 1 + out.length * C.holds) {
-      const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
-      const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06 && q.s >= (C.faint || 0)), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
-      while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
-      on = Math.min(on, room);
-      if (o.last > LONG) { const after = notes.slice(i + 1).find((q) => q.t > o.t + o.last - 0.06); on = Math.max(on, Math.min(3, o.last, (after ? after.t : L.dur) - o.t - FREE)); }
-      if (on > LONG) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
+    let gap = (next ? next.t : L.dur) - o.t, len = holds < 1 + out.length * C.holds ? lengthOf(o, i) : 0; const path = [];
+    let col = c, at = i, from = o; const held = !!len;
+    const lane = (t, up, far) => { const free = (q) => q >= 0 && q < 4 && [0, 1, 2, 3].every((z) => z === col || (z - col) * (q - col) < 0 || Math.abs(z - col) > Math.abs(q - col) || t - BEND - last[z] >= C.same * 0.8); return [far ? 2 * up : up, up, -up].map((d) => col + d).find(free); };
+    const turn = (t, up, far) => { const q = lane(t, up, far); if (q === undefined) return false; last[col] = t + BEND; path.push([t - o.t, q]); col = q; return true; };
+    const goes = (q, p) => turn(q.t, q.p >= p.p ? 1 : -1, C.turns > 2 && Math.abs(q.p - p.p) > 0.08 && q.t - p.t > 0.5);
+    if (len && slides < (holds + 1) * C.slides) {   // a slide: when the tune goes on to its next held note, the tile goes on to another column at that moment
+      while (path.length < C.turns) {
+        const j = notes.findIndex((q, k) => k > at && q.t > from.t + from.last - 0.06), q = notes[j]; if (j < 0 || from.last <= LONG || q.last <= LONG || q.t - from.t - from.last > 0.15 || q.t - from.t < C.bend || q.t - o.t > 3) break;
+        const z = !C.faint && notes.slice(j + 1).find((v) => v.tone), more = Math.min(lengthOf(q, j), (z ? z.t : L.dur) - q.t - FREE); if (more < C.bend || !goes(q, from)) break; len = q.t + more - o.t; from = q; at = j;
+      }
+      if (!path.length) for (const line of [beats, beats.map((b, k) => (b + (beats[k + 1] ?? 1e9)) / 2)]) {   // one tone alone turns on the beats, or between them
+        let was = o.t, up = next && next.p < o.p ? -1 : 1; if (!path.length) for (const b of line) if (path.length < C.turns && b - was >= C.bend && o.t + len - b >= 0.24) { if (!turn(b, up, false)) break; was = b; if (path.length === 2) up = -up; }
+      }
+    } else if (!len && o.last > 0 && o.t - slid > C.every) {   // single notes with some room between them: one tile that turns on each of them, so none is lost
+      const tone = (k) => { while (notes[k] && !notes[k].tone) k++; return k; };   // drums between them get no tile, as under every long one
+      for (let k = tone(i + 1); path.length < Math.max(2, C.turns); k = tone(k + 1)) { const q = notes[k], z = notes[tone(k + 1)]; if (!q || q.t - from.t < C.bend || q.t - from.t > 0.85 || (z ? z.t : L.dur) - q.t < FREE + 0.16 || !goes(q, from)) break; from = q; at = k; }
+      if (path.length) { const z = notes[tone(at + 1)]; len = from.t - o.t + Math.min(Math.max(0.2, from.last), 0.5, (z ? z.t : L.dur) - from.t - FREE); }
     }
-    out.push({ t: o.t, c, len }); last[c] = o.t + len;
+    if (len) {
+      if (held) holds++; if (path.length) { if (held) slides++; slid = o.t + len; c = col; }
+      quiet = o.t + len + FREE; gap = len + FREE;
+    }
+    out.push({ t: o.t, c: path.length ? start : c, len, ...(path.length && { path }) }); last[c] = o.t + len;
     // 5. two at once on the strongest beats
     if (!len && C.pairs && o.main && o.s > pairMin && o.t > heldTo && (!before || o.t - before.t > 0.22) && gap > 0.22) {
       const c2 = [(c + 2) % 4, (c + 1) % 4, (c + 3) % 4].find((q) => o.t - last[q] >= C.same); if (c2 !== undefined) { out.push({ t: o.t, c: c2, len: 0 }); last[c2] = o.t; }

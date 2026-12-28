@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 25, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 26, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -132,7 +132,7 @@ const fromPhone = {
 };
 
 // ---- the song page: get the sound, make the maps
-const TILES = 5;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
+const TILES = 6;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
 let cur = null, want = null, level = S.level;
 // Making the tiles goes on when you leave the song, and is kept, so it happens once for each song. Opening it again meanwhile waits for the same work.
 const making = new Map();
@@ -231,6 +231,7 @@ const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); s
 const pace = (d = 0) => { S.speed = Math.max(0.4, Math.min(2, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
 pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
+G.knows = !!S.slides; G.learnt = () => { S.slides = true; save(); };   // the first slide is explained
 const shake = () => { G.buzz = S.buzz; $('shake').querySelector('b').textContent = S.buzz ? 'on' : 'off'; $('shake').querySelector('button').textContent = S.buzz ? 'Turn off' : 'Turn on'; };
 $('shake').querySelector('button').onclick = () => { S.buzz = !S.buzz; save(); shake(); buzz(30); }; $('shake').hidden = !navigator.vibrate; shake();
 $('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };

@@ -82,7 +82,10 @@ function burst(i, n, c, e) {
   if (!calm) sparks(c, i ? 6 : 13, i === 0, G.fx.at(-1).y);
 }
 function sparks(c, n, gold, y, wide = 0.55) {
-  const w = W / 4; for (let k = 0; k < n && G.bits.length < 170; k++) { const a = -Math.PI * (0.08 + 0.84 * Math.random()), v = 90 + 330 * Math.random() ** 1.6; G.bits.push({ x: (c + 0.5 + (Math.random() - 0.5) * wide) * w, y, vx: Math.cos(a) * v * 0.75, vy: Math.sin(a) * v, r: 7 + Math.random() * 15, life: 0.35 + Math.random() * 0.4, age: 0, c: gold && k % 2 ? 4 : c }); }
+  const w = W / 4; for (let k = 0; k < n && G.bits.length < 170; k++) { const a = -Math.PI * (0.08 + 0.84 * Math.random()), v = 90 + 330 * Math.random() ** 1.6; G.bits.push({ x: (c + 0.5 + (Math.random() - 0.5) * wide) * w, y, vx: Math.cos(a) * v * 0.75, vy: Math.sin(a) * v, r: 7 + Math.random() * 15, life: 0.35 + Math.random() * 0.4, age: 0, c: gold && k % 2 ? 4 : Math.round(c) }); }
+}
+function turned(n, t) {   // a slide went over to the next column, and the finger with it
+  const at = performance.now(), x = wayOf(n, t); G.pluck = 1; G.pop = at; buzz(12); G.rings = [...G.rings.filter((q) => at - q.at < 400), { x, at }]; if (!calm) sparks(x, 11, true, H * LINE, 0.4);
 }
 const buzz = (ms) => { if (G.buzz && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 const DUST = Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() }));
@@ -99,6 +102,17 @@ const number = (n) => word(n, 58, '#fff', 'rgba(255,255,255,.6)'), praise = (t) 
 // the light in a column: on while a finger is there (a swipe takes it along), then it fades
 const glow = (c, now) => (G.held[c] || touched(c) ? 0.8 : Math.max(0, 1 - (now - G.flash[c]) / 220));
 let drawn = 0;
+function slide(g, A, n, t, y, line, th, put) {   // a ribbon that bends into other columns; at each bend a light shows where to
+  const w = W / 4, ww = w * 0.7, on = n.hit === 1, end = n.t + n.len, from = on ? Math.max(t, n.t) : n.t, X = (s) => (wayOf(n, s) + 0.5) * w, top = y(end) - Math.max(0, th / 2 - ww / 2), stops = [[y(n.t), A.h + LANE[n.c]], ...n.path.map(([d, c]) => [y(n.t + d), A.h + LANE[c]])];
+  if (from >= end) return; const line2 = () => { g.beginPath(); g.moveTo(X(from), y(from)); n.path.forEach(([d], k) => { const h = half(n, k); for (let i = 0; i <= 16; i++) { const s = n.t + d - h + 2 * h * i / 16; if (s > from) g.lineTo(X(s), y(s)); } }); g.lineTo(X(end), y(end)); g.lineTo(X(end), top); };
+  const low = stops[0][0], high = Math.min(top, low - 1), paint = (f) => { const b = g.createLinearGradient(0, low, 0, high); let was = stops[0][1]; for (const [yy, hue] of stops) { const p = (low - yy) / (low - high); b.addColorStop(Math.max(0, Math.min(1, p - 0.03)), f(was)); b.addColorStop(Math.max(0, Math.min(1, p + 0.03)), f(hue)); was = hue; } return b; };
+  g.save(); if (on) { g.beginPath(); g.rect(0, 0, W, line); g.clip(); } g.lineCap = g.lineJoin = 'round'; g.globalAlpha = n.hit >= 2 ? 0.3 : on && n.off ? 0.55 : 1;
+  line2(); if (on && !n.off) { g.globalAlpha = 0.25; g.lineWidth = ww + 16; g.strokeStyle = paint((h) => hsl(h, 95, light(h))); g.stroke(); g.globalAlpha = 1; }
+  g.lineWidth = ww; g.strokeStyle = paint((h) => hsl(h, on ? 100 : 78, light(h) + (on ? 22 : 4))); g.stroke(); g.lineWidth = ww - 3; g.strokeStyle = paint((h) => hsl(h, on ? 86 : 64, light(h) - (on ? 4 : 32))); g.stroke();
+  g.lineWidth = 3.5; g.strokeStyle = on ? '#fff' : paint((h) => hsl(h, 100, 88)); g.stroke();
+  if (n.hit < 2) n.path.forEach(([d, c], k) => { if (on && k < n.turn) return; const s = n.t + d, x = X(s), yy = y(s), way = Math.sign(c - (k ? n.path[k - 1][1] : n.c)); if (yy < -30) return; g.globalAlpha = 1; put(A.dot[c], x, yy, 2.6); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, yy, 14, 0, 7); g.fill(); g.strokeStyle = hsl(A.h + LANE[c], 80, 24); g.lineWidth = 3.5; g.beginPath(); g.moveTo(x - 3 * way, yy - 6); g.lineTo(x + 3.5 * way, yy); g.lineTo(x - 3 * way, yy + 6); g.stroke(); });
+  g.restore();
+}
 function draw(t) {
   const g = g2, now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - drawn) / 1000)), line = H * LINE, w = W / 4, v = speed(), th = tileH(), bh = band(), ww = w * 0.7, y = (s) => line - (s - t) * v; drawn = now; listen(t, dt);
   const A = pictures((G.hue ?? 200) + 55 * Math.max(0, Math.min(1, t / G.dur))), put = (p, x, yy, k = 1, kx = k) => (k === 1 && kx === 1 ? g.drawImage(p, Math.round((x - p.w / 2) * p.d) / p.d, Math.round((yy - p.h / 2) * p.d) / p.d, p.width / p.d, p.height / p.d) : g.drawImage(p, x - p.w * kx / 2, yy - p.h * k / 2, p.w * kx, p.h * k)), beat = calm ? 0.3 : G.beat, add = (on) => (g.globalCompositeOperation = on ? 'lighter' : 'source-over');
@@ -125,6 +139,7 @@ function draw(t) {
 
   for (let i = Math.max(0, G.first - 12); i < G.notes.length; i++) {
     const n = G.notes[i], b = y(n.t) + th / 2, a = y(n.t + n.len) - th / 2; if (b < -40) break; if (a > H + PAD || b < 0) continue; const x = (n.c + 0.5) * w; g.globalAlpha = 1;
+    if (n.path) { if (n.hit === 2 && n.held === 1) continue; slide(g, A, n, t, y, line, th, put); g.globalAlpha = 1; if (!n.hit) put(A[n.swiped ? 'lit' : 'glass'][n.c], x, y(n.t)); else if (n.hit === 3) put(A.gone, x, y(n.t)); continue; }
     if (n.len) {
       if (n.hit === 2 && n.held === 1) continue; const on = n.hit === 1, low = on ? Math.min(b, line) : y(n.t), p = on ? A.held[n.c] : A.tail[n.c], tall = low - a; if (n.hit >= 2) g.globalAlpha = 0.35;
       if (tall > 0) { const e = Math.min(20, tall / 2), d = p.d, W2 = p.w * d, X = x - p.w / 2; g.drawImage(p, 0, 0, W2, (PAD + 20) * d, X, a - PAD, p.w, PAD + e); if (tall > 40) g.drawImage(p, 0, (PAD + 24) * d, W2, 12 * d, X, a + 20, p.w, tall - (on ? 20 : 20)); }
@@ -139,6 +154,8 @@ function draw(t) {
   add(true);
   for (const f of G.fx) { if (f.i === 3) continue; const p = past(f.at, 340, now), x = (f.c + 0.5) * w; if (p < 1) { g.globalAlpha = (1 - p) ** 2 * (f.i || G.held[f.c] ? 0.55 : 0.9); put(A.lit[f.c], x, f.y, 1 + (calm ? 0 : 0.12 * soft(p)), 1 + (calm ? 0 : 0.42 * soft(p))); }
     if (f.i === 0 && !calm && p < 1) { const s = soft(p); g.globalAlpha = 0.8 * (1 - p); g.lineWidth = 3 * (1 - p) + 0.5; g.strokeStyle = hsl(A.h + LANE[f.c], 100, 82); round(g, x - ww / 2 - 46 * s, line - sh2 / 2 - 46 * s, ww + 92 * s, sh2 + 92 * s, 10 + 34 * s); g.stroke(); g.globalAlpha = 0.75 * (1 - p); g.fillStyle = '#fff'; const q = W * s; for (const k of [-1, 1]) { const e = g.createLinearGradient(x + k * q, 0, x + k * Math.max(0, q - 90), 0); e.addColorStop(0, 'rgba(255,255,255,1)'); e.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = e; g.fillRect(Math.min(x + k * q, x + k * Math.max(0, q - 90)), line - 2.5, Math.min(90, q), 5); } } }
+  for (const q of G.rings) { const p = past(q.at, 380, now); if (p < 1 && !calm) { const s = soft(p); g.globalAlpha = 0.9 * (1 - p); g.lineWidth = 4 * (1 - p) + 0.5; g.strokeStyle = hsl(A.h + 10, 100, 84); g.beginPath(); g.arc((q.x + 0.5) * w, line, 18 + 62 * s, 0, 7); g.stroke(); } }
+  for (const n of G.ride) { const c = wayOf(n, t), k = calm ? 1 : 1 + 0.25 * beat; g.globalAlpha = n.off ? 0.35 : 0.95; put(A.dot[Math.round(c)], (c + 0.5) * w, line, 4 * k); if (!calm && G.run && !n.off && Math.random() < dt * 45) sparks(c, 1, Math.random() < 0.4, line, 0.4); }
   G.held.forEach((n, c) => { if (!n) return; const k = calm ? 1 : 1 + 0.25 * beat; g.globalAlpha = 0.9; put(A.dot[c], (c + 0.5) * w, line, 2.8 * k, 4 * k); if (!calm && G.run && Math.random() < dt * 34) sparks(c, 1, Math.random() < 0.4, line, 0.6); });
   G.bits = G.bits.filter((p) => (p.age += dt) < p.life); for (const p of G.bits) { p.vy += 620 * dt; p.vx *= 1 - 1.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = 1 - (p.age / p.life) ** 2; const q = p.c === 4 ? A.gold : A.dot[p.c]; g.drawImage(q, p.x - p.r / 2, p.y - p.r / 2, p.r, p.r); }
   if (G.mark && !calm) { const p = past(G.mark.at, 700, now); if (p < 1) { const top = line - (line + 260) * soft(p), b = g.createLinearGradient(0, top, 0, top + 260); b.addColorStop(0, hsl(A.h + 20, 100, 80, 0)); b.addColorStop(0.25, hsl(A.h + 20, 100, 82, 0.6)); b.addColorStop(1, hsl(A.h, 95, 60, 0)); g.globalAlpha = 1 - p; g.fillStyle = b; g.fillRect(0, top, W, 260); } }

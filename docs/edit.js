@@ -38,7 +38,9 @@ const order = (a, b) => a.t - b.t || a.c - b.c;
 function mark() { E.back.push(E.notes); if (E.back.length > 200) E.back.shift(); E.fwd = []; }
 function set(notes, sel = null) { E.notes = notes.sort(order); E.sel = sel; E.saved = false; E.changed = true; clearTimeout(E.wait); E.wait = setTimeout(keepMap, 500); look(); }
 const swap = (n, to) => set([...E.notes.filter((o) => o !== n), to], to);
-const fits = (n, but) => n.t >= 0 && n.t + n.len <= E.dur && !E.notes.some((o) => o !== but && o.c === n.c && o.t - n.t - n.len < NEAR - 1e-6 && n.t - o.t - o.len < NEAR - 1e-6);
+const clash = (a, b) => legs(a).some((p) => legs(b).some((q) => p.c === q.c && q.a - p.z < NEAR - 1e-6 && p.a - q.z < NEAR - 1e-6));
+const fits = (n, but) => n.t >= 0 && n.t + n.len <= E.dur && !E.notes.some((o) => o !== but && clash(o, n));
+const LEG = 0.2, shape = (n, len, path = n.path || []) => { const p = len < 0.14 ? [] : path.filter(([d]) => d <= len - LEG * 0.7), to = { t: n.t, c: n.c, len: len < 0.14 ? 0 : len }; if (p.length) to.path = p; return to; };   // LEG = the shortest piece of a slide, in seconds
 function add(n) { if (!fits(n)) return tell('Too close to another tile in this column.'); mark(); set([...E.notes, n], n); }
 function step(from, to) { if (!from.length) return; halt(); to.push(E.notes); set([...from.pop()]); }
 $('undo').onclick = () => step(E.back, E.fwd); $('redo').onclick = () => step(E.fwd, E.back);
@@ -47,11 +49,11 @@ function longer(d) {   // to the next or the last line of the grid
   const n = E.sel; if (!n) return; const cell = E.div ? E.beat / E.div : 0.1, end = n.t + n.len; let to = snap(end + d * cell); if ((to - end) * d < cell * 0.4) to = snap(end + d * cell * 1.5);
   resize(n, to - n.t, true);
 }
-function resize(n, len, step) { const to = { ...n, len: len < 0.14 ? 0 : len }; if (to.len === n.len) return n; if (!fits(to, n)) { if (step) tell('Another tile or the end of the song is in the way.'); return n; } if (step) mark(); swap(n, to); return to; }
+function resize(n, len, step, path) { const to = shape(n, len, path); if (to.len === n.len && JSON.stringify(to.path) === JSON.stringify(n.path)) return n; if (!fits(to, n)) { if (step) tell('Another tile or the end of the song is in the way.'); return n; } if (step) mark(); swap(n, to); return to; }
 $('remove').onclick = remove; $('longer').onclick = () => longer(1); $('shorter').onclick = () => longer(-1);
 function begin() { $('beginCancel').hidden = !E.notes.length; $('begin').showModal(); }
 $('restart').onclick = () => { halt(); begin(); }; $('beginCancel').onclick = () => $('begin').close();
-document.querySelectorAll('#begin [data-from]').forEach((b) => (b.onclick = () => { $('begin').close(); const m = E.me.maps[b.dataset.from] || []; if (!m.length && !E.notes.length) return; mark(); set(m.map(({ t, c, len }) => ({ t, c, len: len || 0 }))); }));
+document.querySelectorAll('#begin [data-from]').forEach((b) => (b.onclick = () => { $('begin').close(); const m = E.me.maps[b.dataset.from] || []; if (!m.length && !E.notes.length) return; mark(); set(m.map((n) => shape(n, n.len || 0))); }));
 
 // ---- the grid
 function spot(t) { const b = E.beats; let a = 0, z = b.length - 2; while (a < z) { const m = (a + z + 1) >> 1; if (b[m] <= t) a = m; else z = m - 1; } return a; }
@@ -72,14 +74,14 @@ function halt() {
   E.mode = ''; try { E.src.stop(); } catch {} E.src.disconnect(); E.out.disconnect(); E.pos = Math.max(0, Math.min(E.dur, E.pos)); look();
 }
 function ticks() {   // a click on every tile, so you hear if it sits right
-  const to = ctx.currentTime - G.start + 0.2; for (const n of E.notes) { if (n.t > to) break; if (n.t <= E.told) continue; const o = ctx.createOscillator(), a = ctx.createGain(), w = G.start + n.t; o.frequency.value = 1500 + n.c * 200; a.gain.setValueAtTime(1, w); a.gain.exponentialRampToValueAtTime(0.001, w + 0.05); o.connect(a).connect(E.out); o.start(w); o.stop(w + 0.06); } E.told = Math.max(E.told, to);
+  const to = ctx.currentTime - G.start + 0.2; for (const n of E.notes) { if (n.t > to) break; for (const [t, c] of [[n.t, n.c], ...(n.path || []).map(([d, c]) => [n.t + d, c])]) { if (t <= E.told || t > to) continue; const o = ctx.createOscillator(), a = ctx.createGain(), w = G.start + t; o.frequency.value = 1500 + c * 200; a.gain.setValueAtTime(1, w); a.gain.exponentialRampToValueAtTime(0.001, w + 0.05); o.connect(a).connect(E.out); o.start(w); o.stop(w + 0.06); } } E.told = Math.max(E.told, to);
 }
 $('hear').onclick = () => (E.mode === 'play' ? halt() : run('play')); $('rec').onclick = () => (E.mode === 'rec' ? halt() : run('rec'));
 // tapping along: a press is a tile, a long press a long one
-function press(c, t) { if (E.mode === 'rec' && !E.keys[c]) E.keys[c] = { t }; }
+function press(c, t) { if (E.mode === 'rec' && !E.keys[c]) E.keys[c] = { t, path: [] }; }
 function release(c, t) {
-  const k = E.keys && E.keys[c]; if (!k) return; E.keys[c] = null; if (k.t < -0.2) return; E.take.push({ c, t: k.t, end: t }); const all = [...E.before];
-  for (const n of settle(E.take)) for (const len of n.len ? [n.len, 0] : [0]) if (n.t + len <= E.dur && !all.some((o) => o.c === n.c && o.t - n.t - len < NEAR - 1e-6 && n.t - o.t - o.len < NEAR - 1e-6)) { all.push({ ...n, len }); break; }
+  const k = E.keys && E.keys[c]; if (!k) return; E.keys[c] = null; if (k.t < -0.2) return; E.take.push({ c, t: k.t, end: t, path: k.path }); const all = [...E.before];
+  for (const n of settle(E.take)) for (const len of n.len ? [n.len, 0] : [0]) { const to = shape(n, len); if (n.t + len <= E.dur && !all.some((o) => clash(o, to))) { all.push(to); break; } }
   set(all);
 }
 // Where the taps of a take belong. Taps that come faster than the lines of the grid get finer lines, so quick ones stay one after the other;
@@ -91,7 +93,9 @@ function settle(take) {
     const gap = Math.min(...q.map((o) => Math.abs(o.t - k.t)).filter((d) => d > TOGETHER)), beat = E.beats[spot(k.t) + 1] - E.beats[spot(k.t)]; let div = E.div;
     if (div && gap < 0.8 * beat / div) do div *= 2; while (div < E.div * 8 && beat / div > 1.3 * gap);
     let t = snap(k.t, div); if (first && k.t - first.t <= TOGETHER) t = E.div ? last : t; else { if (last !== null && t <= last + 0.001) t = div ? Math.min(last + beat / (div === E.div ? div * 2 : div), last + k.t - first.t) : k.t; first = k; }
-    last = t; const len = k.end - k.t >= 0.3 ? snap(k.end, div) - t : 0; out.push({ t, c: k.c, len: len < 0.14 ? 0 : len });
+    last = t; const len = k.end - k.t >= 0.3 ? snap(k.end, div) - t : 0; const path = []; let was = 0, col = k.c;   // the columns the finger went to
+    if (len) for (const [at, c] of k.path || []) { const d = snap(at, div) - t; if (c === col) continue; if (path.length && d - was < LEG * 0.9) { path.pop(); col = path.length ? path.at(-1)[1] : k.c; if (c === col) { was = path.length ? path.at(-1)[0] : 0; continue; } path.push([was, c]); } else if (d >= LEG * 0.9) { path.push([d, c]); was = d; } else continue; col = c; }
+    out.push(shape({ t, c: k.c, path }, path.length ? Math.max(len, was + LEG) : len));
   }
   return out;
 }
@@ -104,7 +108,7 @@ function tried() { stopGame(); trial = null; go('edit'); look(); }
 // ---- what the screen says
 function tell(t) { hushed(); $('tip').textContent = t; $('tip').hidden = false; $('chosen').hidden = true; E.tell = setTimeout(() => { E.tell = 0; look(); }, 2600); }
 function look() {
-  if (!E.tell || E.sel) { hushed(); $('chosen').hidden = !E.sel; $('tip').hidden = !!E.sel; $('tip').textContent = E.mode === 'rec' ? 'Tap the columns in time with the song. Hold for a long tile.' : E.mode ? 'You hear a click on every tile.' : E.notes.length ? 'Tap to add a tile, or tap a tile to change it. Drag to move along the song.' : 'Tap anywhere to add a tile. The yellow marks are notes in the song.'; }
+  if (!E.tell || E.sel) { hushed(); $('chosen').hidden = !E.sel; $('tip').hidden = !!E.sel; $('tip').textContent = E.mode === 'rec' ? 'Tap the columns in time with the song. Hold for a long tile, and slide to another column to bend it.' : E.mode ? 'You hear a click on every tile.' : E.notes.length ? 'Tap to add a tile, or tap one to change it: pull its arrow up to make it long, then sideways to bend it.' : 'Tap anywhere to add a tile. The yellow marks are notes in the song.'; }
   if (E.sel) $('shorter').disabled = !E.sel.len;
   $('undo').disabled = !E.back.length; $('redo').disabled = !E.fwd.length; $('restart').hidden = !!E.mode || !!E.sel; $('hear').textContent = E.mode === 'play' ? 'Stop' : 'Play'; $('rec').textContent = E.mode === 'rec' ? 'Stop' : 'Tap along'; $('rec').classList.toggle('on', E.mode === 'rec'); ask2();
 }
@@ -129,13 +133,17 @@ function show(now) {
   g.fillStyle = '#ffcf4a'; for (const n of E.me.maps.extreme) if (n.t > low && n.t < top) { box(0, yOf(n.t) - 2, 7, 4, 2); box(eW - 7, yOf(n.t) - 2, 7, 4, 2); }   // where the game heard a note
   const th = tall2(), tile = (n, sel) => {
     const b = yOf(n.t) + th / 2, a = yOf(n.t + n.len) - th / 2, x = (n.c + 0.12) * w, ww = w * 0.76; if (b < -50 || a > eH) return;
-    if (sel) { g.fillStyle = '#fff'; box(x - 4, a - 4, ww + 8, b - a + 8, 13); } const k = h + LANE[n.c], l = light(k), mid = b - th / 2, bh = Math.max(4, Math.min(12, th * 0.34));
-    if (n.len) { g.fillStyle = hsl(k, 60, l - 24); box(x, a, ww, b - a, 10); g.fillStyle = hsl(k, 100, 86); box(x + ww / 2 - 2, a + 8, 4, mid - a - 8, 2); }
+    if (n.path) {
+      const to = yOf(n.t + n.len) - Math.max(0, th / 2 - 9), way = () => { g.beginPath(); g.moveTo((n.c + 0.5) * w, yOf(n.t)); n.path.forEach(([d], k) => { const m = half(n, k); for (let i = 0; i <= 12; i++) { const s = n.t + d - m + 2 * m * i / 12; g.lineTo((wayOf(n, s) + 0.5) * w, yOf(s)); } }); g.lineTo((endCol(n) + 0.5) * w, to); };
+      g.lineCap = g.lineJoin = 'round'; way(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = ww * 0.5 + 8; g.stroke(); } const q = h + LANE[endCol(n)]; g.strokeStyle = hsl(q, 62, light(q) - 20); g.lineWidth = ww * 0.5; g.stroke(); g.strokeStyle = hsl(q, 100, 88); g.lineWidth = 3; g.stroke();
+      if (sel) { g.fillStyle = '#fff'; box(x - 4, b - th - 4, ww + 8, th + 8, 13); }
+    } else if (sel) { g.fillStyle = '#fff'; box(x - 4, a - 4, ww + 8, b - a + 8, 13); } const k = h + LANE[n.c], ex = (endCol(n) + 0.5) * w, l = light(k), mid = b - th / 2, bh = Math.max(4, Math.min(12, th * 0.34));
+    if (n.len && !n.path) { g.fillStyle = hsl(k, 60, l - 24); box(x, a, ww, b - a, 10); g.fillStyle = hsl(k, 100, 86); box(x + ww / 2 - 2, a + 8, 4, mid - a - 8, 2); }
     const body = g.createLinearGradient(0, mid - th / 2, 0, mid + th / 2); body.addColorStop(0, hsl(k, 62, l - 26)); body.addColorStop(0.5, hsl(k, 86, l)); body.addColorStop(1, hsl(k, 66, l - 28)); g.fillStyle = body; box(x, mid - th / 2, ww, th, 10); g.fillStyle = '#fff'; box(x + 6, mid - bh / 2, ww - 12, bh, 6);   // the light, as in the game
-    if (sel) { const kx = x + ww / 2, ky = a - KNOB; g.fillStyle = '#fff'; g.fillRect(kx - 2, ky, 4, KNOB - 4); g.beginPath(); g.arc(kx, ky, 13, 0, 7); g.fill(); g.strokeStyle = '#10202c'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(kx - 5, ky + 2); g.lineTo(kx, ky - 4); g.lineTo(kx + 5, ky + 2); g.stroke(); }
+    if (sel) { const kx = ex, ky = a - KNOB; g.fillStyle = '#fff'; g.fillRect(kx - 2, ky, 4, KNOB - 4); g.beginPath(); g.arc(kx, ky, 13, 0, 7); g.fill(); g.strokeStyle = '#10202c'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(kx - 5, ky + 2); g.lineTo(kx, ky - 4); g.lineTo(kx + 5, ky + 2); g.stroke(); }
   };
   for (const n of E.notes) if (n !== E.sel && n.t < top && n.t + n.len > low) tile(n); if (E.sel) tile(E.sel, true);
-  if (E.mode === 'rec') E.keys.forEach((k, c) => { if (!k) return; g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(c * w, 0, w, eH); tile({ t: k.t, c, len: Math.max(0, E.pos - k.t) }); });
+  if (E.mode === 'rec') E.keys.forEach((k, c) => { if (!k) return; g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(c * w, 0, w, eH); tile(shape({ t: k.t, c, path: k.path.map(([at, to]) => [at - k.t, to]) }, Math.max(0, E.pos - k.t))); });
   g.fillStyle = E.mode === 'rec' ? '#ff7a66' : '#fff'; g.fillRect(0, edge() - 1.5, eW, 3);
   if (document.activeElement !== $('seek') || E.mode || E.fly || P) $('seek').value = E.pos; $('where').textContent = `${clock(Math.floor(Math.max(0, E.pos)))} / ${clock(Math.floor(E.dur))}`;
   if (E.mode || Math.abs(E.fly) > 12 || (P && P.mode === 'len')) ask2();
@@ -145,21 +153,27 @@ addEventListener('resize', () => at() === 'edit' && ask2());
 // ---- fingers: tap = add, choose, or remove the chosen one; drag = move along the song, the chosen tile, or its end
 const KNOB = 22; let P = null;
 const spotAt = (e) => { const r = paper.getBoundingClientRect(); return { x: Math.max(0, Math.min(r.width - 1, e.clientX - r.left)), y: e.clientY - r.top }; }, colAt = (x) => Math.max(0, Math.min(3, Math.floor(x / eW * 4)));
-function under(x, y) { const th = tall2(), more = Math.max(0, (30 - th) / 2), c = colAt(x); return E.notes.filter((n) => n.c === c && y <= yOf(n.t) + th / 2 + more && y >= yOf(n.t + n.len) - th / 2 - more).sort((a, b) => Math.abs(yOf(a.t) - y) - Math.abs(yOf(b.t) - y))[0]; }
+function under(x, y) { const th = tall2(), more = Math.max(0, (30 - th) / 2), c = colAt(x); return E.notes.filter((n) => legs(n).some((l, i, all) => l.c === c && y <= yOf(l.a) + (i ? 0 : th / 2 + more) && y >= yOf(l.z) - (i < all.length - 1 ? 0 : th / 2 + more))).sort((a, b) => Math.abs(yOf(a.t) - y) - Math.abs(yOf(b.t) - y))[0]; }
 const pens = new Map();
 paper.addEventListener('pointerdown', (e) => {
   e.preventDefault(); if (document.activeElement) document.activeElement.blur(); const { x, y } = spotAt(e);
   if (E.mode === 'rec') { const c = colAt(x); pens.set(e.pointerId, c); press(c, touchAt(e)); return; }
   if (P) return; const n = E.sel, busy = !!E.mode || Math.abs(E.fly) > 60; if (E.mode) halt(); E.fly = 0; try { paper.setPointerCapture(e.pointerId); } catch {}
-  const knob = n && Math.hypot(x - (n.c + 0.5) * eW / 4, y - (yOf(n.t + n.len) - tall2() / 2 - KNOB)) < 28;
+  const knob = n && Math.hypot(x - (endCol(n) + 0.5) * eW / 4, y - (yOf(n.t + n.len) - tall2() / 2 - KNOB)) < 28;
   P = { id: e.pointerId, x, y, x0: x, y0: y, t0: tOf(y), pos: E.pos, what: knob ? 'len' : n && under(x, y) === n ? 'move' : 'scroll', n, mode: '', busy, at: e.timeStamp, ly: y };
 });
 function drag() {
   const n = E.sel; if (P.mode === 'scroll') { E.pos = Math.max(0, Math.min(E.dur, P.pos + (P.y - P.y0) / E.v)); ask2(); return; }
-  if (P.mode === 'len') { resize(n, snap(P.n.t + P.n.len + tOf(P.y) - P.t0) - n.t); ask2(); return; }
-  const to = { ...n, c: colAt(P.x), t: Math.abs(P.y - P.y0) < 12 ? P.n.t : snap(P.n.t + tOf(P.y) - P.t0) }; if ((to.c !== n.c || to.t !== n.t) && fits(to, n)) swap(n, to);
+  if (P.mode === 'len') {   // the end follows the finger; in another column it bends there, and going back takes the bend away
+    const d = snap(P.n.t + P.n.len + tOf(P.y) - P.t0) - n.t, c = colAt(P.x), path = (n.path || []).filter(([q]) => q <= d + 0.001), last = () => (path.length ? path.at(-1)[1] : n.c);
+    if (c !== last()) { if (path.length && d - path.at(-1)[0] < LEG * 0.9) { const at = path.pop()[0]; if (c !== last()) path.push([at, c]); } else if (d >= LEG * 0.9) path.push([d, c]); }
+    resize(n, path.length ? Math.max(d, path.at(-1)[0] + LEG) : d, false, path); ask2(); return;
+  }
+  const by = colAt(P.x) - colAt(P.x0), lanes = [P.n.c, ...(P.n.path || []).map((q) => q[1])].map((c) => c + by); if (lanes.some((c) => c < 0 || c > 3)) return;
+  const to = { ...n, c: lanes[0], ...(n.path && { path: P.n.path.map((q, i) => [q[0], lanes[i + 1]]) }), t: Math.abs(P.y - P.y0) < 12 ? P.n.t : snap(P.n.t + tOf(P.y) - P.t0) }; if ((to.c !== n.c || to.t !== n.t) && fits(to, n)) swap(n, to);
 }
 paper.addEventListener('pointermove', (e) => {
+  if (E.mode === 'rec' && pens.has(e.pointerId)) { const k = E.keys[pens.get(e.pointerId)], x = spotAt(e).x / eW * 4 - 0.5; if (k) { const was = k.path.length ? k.path.at(-1)[1] : pens.get(e.pointerId); if (Math.abs(x - was) > 0.6) k.path.push([touchAt(e), Math.max(0, Math.min(3, Math.round(x)))]); } return; }
   if (!P || e.pointerId !== P.id) return; const { x, y } = spotAt(e); P.x = x; P.y = y;
   if (!P.mode) { if (Math.hypot(x - P.x0, y - P.y0) < 9) return; P.mode = P.what; if (P.mode !== 'scroll') { P.start = E.notes; } }
   if (P.mode === 'scroll') { const dt = (e.timeStamp - P.at) / 1000; if (dt > 0) E.fly = E.fly * 0.6 + (y - P.ly) / dt * 0.4; } P.at = e.timeStamp; P.ly = y; drag();

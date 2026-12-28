@@ -1,5 +1,5 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
-const { listen, makeMap, LEVELS, SAME } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
+const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
 if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 const alone = (m, rest) => m.every((h) => !h.len || m.every((n) => n === h || n.t + n.len < h.t || n.t > h.t + h.len + rest));
@@ -12,7 +12,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     const m = makeMap(L, lv), off = m.map((n) => { const g = (n.t - d.start) / grid; return (g - Math.round(g)) * grid * 1000; }), mean = off.reduce((a, b) => a + b, 0) / off.length;
     const near = off.filter((o) => Math.abs(o) < 25).length / off.length, real = m.filter((n) => d.times.some((t) => Math.abs(t - n.t) < 0.03)).length / m.length;
     check(`  ${lv}: tiles on real notes, in time`, near > 0.95 && real > 0.95 && Math.abs(mean) < 6, `${m.length} tiles, ${(m.length / L.dur).toFixed(1)}/s, mean ${mean.toFixed(1)} ms, near ${(near * 100).toFixed(0)}%, real ${(real * 100).toFixed(0)}%, long ${m.filter((n) => n.len).length}, columns ${[0, 1, 2, 3].map((c) => m.filter((n) => n.c === c).length)}`);
-    let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + SAME - 1e-6) clash++; }
+    let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + LEVELS[lv].same - 1e-6) clash++; }
     const long = m.filter((n) => n.len);
     check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.17), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
     const T = m.map((n) => n.t), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.6, extreme: 0.85 }[lv];

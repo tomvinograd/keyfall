@@ -2,6 +2,7 @@
 'use strict';
 const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.6, HOLD = 50, KEYS = 'dfjk';
 const FALL = { easy: 2.2, normal: 1.9, hard: 1.7, extreme: 1.55 };   // seconds from the top to the line, at normal speed
+const APART = { easy: 0.6, normal: 0.5, hard: 0.42, extreme: 0.36 };   // tiles in one column are at least this far apart: `same` in analyze.js
 let ctx = null;   // the sound; made on the first tap
 function sound() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
@@ -28,8 +29,7 @@ function reset(o, notes) {
   el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
-  G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0, room: 9 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
-  const last = []; for (const n of G.notes) { const b = last[n.c]; if (b) { const r = n.t - b.t - b.len; b.room = Math.min(b.room, r); n.room = r; } last[n.c] = n; }   // tall tiles, but never one over the other
+  G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
 }
 
 async function startGame({ buffer, notes, level, offset, hue, onEnd }) {
@@ -51,8 +51,8 @@ async function resumeGame() {
 function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs }; stopGame(); done(r); }
 
 // A tile can be hit for as long as it touches the line on the screen, a long one until its end
-const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = (n) => Math.max(34, Math.min(tallest(), n.room * speed() - 6));
-const reachOf = (n) => Math.max(LATE, (tileH(n) / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
+const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(34, Math.min(tallest(), APART[G.level] * speed() - 6));   // one height for all
+const reachOf = (n) => Math.max(LATE, (tileH() / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
 function judge(i, n, c) {
   G.tally[i]++; if (i === 3) G.combo = 0; else { G.score += Math.round(HIT[i][1] * boost(G.combo)); G.base += HIT[i][1]; G.combo++; G.top = Math.max(G.top, G.combo); }
   G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
@@ -113,7 +113,7 @@ function draw(t) {
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, line - 9, W, 18); g.fillStyle = '#fff'; g.fillRect(0, line - 2, W, 4);
   const box = (x, a, ww, hh, r) => { g.beginPath(); g.roundRect(x, a, ww, Math.max(0, hh), Math.min(r, ww / 2, Math.max(0, hh / 2))); g.fill(); };
   for (let i = Math.max(0, G.first - 12); i < G.notes.length; i++) {
-    const n = G.notes[i], th = tileH(n), b = y(n.t) + th / 2, a = y(n.t + n.len) - th / 2; if (b < -tall) break; if (a > H || b < 0) continue;
+    const n = G.notes[i], th = tileH(), b = y(n.t) + th / 2, a = y(n.t + n.len) - th / 2; if (b < -tall) break; if (a > H || b < 0) continue;
     const x = (n.c + 0.15) * w, ww = w * 0.7;   // thinner than its column
     if (n.len) {
       if (n.hit === 2 && n.held === 1) continue; const low = n.hit === 1 ? Math.min(b, line) : b;

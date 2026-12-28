@@ -48,7 +48,7 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
       await $(async (notes) => { const b = sound().createBuffer(1, 22050 * 4, 22050); window.moves = []; if (!window.spy) { window.spy = 1; for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(k, (e) => moves.push([k.slice(7), touchAt(e).toFixed(2), timeAt(performance.now()).toFixed(2)]), true); } document.body.dataset.screen = 'game'; await startGame({ buffer: b, notes, level: 'normal', offset: 0, hue: 200, onEnd() {} }); }, notes.map(([t, c, len = 0]) => ({ t, c, len })));
       await p.waitForFunction(() => G.run && G.now > 0.6); const now = await $(() => { sync(true); return [timeAt(performance.now()), Date.now()]; }), sent = [];   // all touches are planned ahead: waiting for each one made them late on a busy computer
       for (const [at, type, x] of steps) { await new Promise((z) => setTimeout(z, now[1] + (at - now[0]) * 1000 - Date.now() - 8)); sent.push(touch('touch' + type, x)); if (name && type === 'End') await shot(name); } await Promise.all(sent);
-      await p.waitForFunction((t) => G.now > t, Math.max(...notes.map((n) => n[0] + (n[2] || 0))) + 0.3); const r = await $(() => ({ late: window.moves.map((m) => m.join(' ')).join(', '), hits: G.notes.map((n) => n.hit), tally: G.tally, combo: G.combo, held: G.notes.map((n) => n.held) })); await $(() => stopGame()); return r;
+      await p.waitForFunction((t) => G.now > t, Math.max(...notes.map((n) => n[0] + (n[2] || 0))) + 0.6); const r = await $(() => ({ late: window.moves.map((m) => m.join(' ')).join(', '), hits: G.notes.map((n) => n.hit), tally: G.tally, combo: G.combo, held: G.notes.map((n) => n.held) })); await $(() => stopGame()); return r;
     };
     const ok = (r, hits) => r.hits.map((h) => (h === 3 ? 0 : 1)).join('') === hits, say = JSON.stringify;
     let r; if (only === 'swipe') {
@@ -59,6 +59,13 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
     r = await run([[1, 0], [1.3, 1], [1.7, 1]], [[0.98, 'Start', 0.5], [1.2, 'Move', 1.5], [1.8, 'End']]); check('a second tile in the same column needs its own tap', ok(r, '110'), say(r));
     r = await run([[1, 0, 0.6], [1.8, 1]], [[0.98, 'Start', 0.5], [1.5, 'Move', 1.5], [1.85, 'End']]); check('from a long tile on to the next one', ok(r, '11') && r.held[0] === 1, say(r));
     } else {
+    r = await $(() => {   // a tap at every moment, next to what the screen shows: the tile's edges and the line
+      const out = {}; document.body.dataset.screen = 'game'; for (const level of ['easy', 'normal', 'hard', 'extreme']) for (const len of [0, 0.6]) {
+        let wrong = 0, hits = 0; for (let d = -0.5; d < 1.1; d += 0.01) {
+          reset({ level, offset: 0, hue: 200, dur: 9 }, [{ t: 2, c: 1, len }]); const n = G.notes[0], line = H * 0.6, y = (s) => line - (s - 2 - d) * speed(), low = y(2) + tileH(n) / 2, high = y(2 + len) - tileH(n) / 2;
+          G.run = true; down(1, 2 + d); G.run = false; const hit = n.hit > 0, touches = low >= line - 2 && (len ? y(2 + len) <= line : high <= line + 2); if (hit) hits++; if (touches && !hit) wrong++;
+        } out[level + (len ? ' long' : '')] = [wrong, hits]; }
+      return out; }); check('a tile that touches the line can always be hit, and not much longer', Object.values(r).every(([wrong, hits]) => wrong === 0 && hits < 100), say(r));
     r = await run([[1, 0], [1.4, 1]], [[0.98, 'Start', 0.9], [1.05, 'Move', 1.05], [1.45, 'End']]); check('a finger that moves a little is no swipe', ok(r, '10'), say(r));
     r = await run([[1, 0, 1], [2.2, 1]], [[0.98, 'Start', 0.5], [1.4, 'Move', 1.5], [2.05, 'End'], [2.18, 'Start', 1.5], [2.25, 'End']]); check('moving while holding a long tile keeps it; a tap on a swiped tile breaks no row', ok(r, '11') && r.combo === 2 && r.held[0] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.1, 'Move', 1.5], [2.05, 'End']]); check('a swipe onto a long tile, then holding it', ok(r, '11') && r.held[1] === 1, say(r));

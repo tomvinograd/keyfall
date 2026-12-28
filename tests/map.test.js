@@ -2,7 +2,9 @@
 const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
 if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
-const alone = (m, rest) => m.every((h) => !h.len || m.every((n) => n === h || n.t + n.len < h.t || n.t > h.t + h.len + rest));
+// While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and all on one side of it
+const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
+const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && new Set(on.map((n) => Math.sign(n.c - spot(h, n.t)))).size < 2 && on.every((n) => n.c !== spot(h, n.t)); });
 const legs = (n) => { const out = []; let c = n.c, a = n.t; for (const [d, to] of n.path || []) { out.push({ c, t: a, z: n.t + d }); c = to; a = n.t + d; } out.push({ c, t: a, z: n.t + n.len }); return out; };   // when a tile is in which column
 let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
 for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
@@ -13,12 +15,12 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     const m = makeMap(L, lv), off = m.map((n) => { const g = (n.t - d.start) / grid; return (g - Math.round(g)) * grid * 1000; }), mean = off.reduce((a, b) => a + b, 0) / off.length;
     const near = off.filter((o) => Math.abs(o) < 25).length / off.length, real = m.filter((n) => d.times.some((t) => Math.abs(t - n.t) < 0.03)).length / m.length;
     check(`  ${lv}: tiles on real notes, in time`, near > 0.95 && real > 0.95 && Math.abs(mean) < 6, `${m.length} tiles, ${(m.length / L.dur).toFixed(1)}/s, mean ${mean.toFixed(1)} ms, near ${(near * 100).toFixed(0)}%, real ${(real * 100).toFixed(0)}%, long ${m.filter((n) => n.len).length}, columns ${[0, 1, 2, 3].map((c) => m.filter((n) => n.c === c).length)}`);
-    let clash = 0; for (let c = 0; c < 4; c++) { const q = m.flatMap((n) => legs(n).map((l) => ({ ...l, n }))).filter((l) => l.c === c); for (let i = 1; i < q.length; i++) if (q[i].n !== q[i - 1].n && q[i].t < q[i - 1].z + LEVELS[lv].same * 0.8 - 1e-6) clash++; }
+    let clash = 0; for (let c = 0; c < 4; c++) { const q = m.flatMap((n) => legs(n).map((l) => ({ ...l, n }))).filter((l) => l.c === c).sort((a, b) => a.t - b.t); for (let i = 1; i < q.length; i++) if (q[i].n !== q[i - 1].n && q[i].t < q[i - 1].z + LEVELS[lv].same * 0.8 - 1e-6) clash++; }
     const fl = m.filter((n) => n.flick); check(`  ${lv}: flick tiles have room and point into the screen`, fl.every((n) => { const z = m.filter((o) => o.t > n.t)[0]; return !n.len && Math.abs(n.flick) === 1 && n.c + n.flick >= 0 && n.c + n.flick < 4 && m.filter((o) => Math.abs(o.t - n.t) < 1e-6).length === 1 && (!z || z.t - n.t >= LEVELS[lv].free - 1e-6 || (z.t - n.t >= 0.16 - 1e-6 && z.c === n.c + n.flick)); }) && fl.every((n, i) => !i || n.t - fl[i - 1].t >= LEVELS[lv].flicks - 1e-6), `${fl.length} flicks`);
     const slides = m.filter((n) => n.path), turns = slides.flatMap((n) => n.path.map(([d], i) => ({ t: n.t + d, gap: d - (i ? n.path[i - 1][0] : 0), left: n.len - d, move: n.path[i][1] - (i ? n.path[i - 1][1] : n.c), c: n.path[i][1] })));
 check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
-    check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
+    check(`  ${lv}: while a tile is held only one other finger is needed`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${long.reduce((s, h) => s + during(m, h).length, 0)} tiles beside them`);
     const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.53, hard: 0.54, extreme: 0.75 }[lv];   // a flick takes the place of a weak drum right after it
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
@@ -50,6 +52,7 @@ if (only === 'held') for (const [bpm, duck] of [[150, 0.6], [128, 0.3]]) {   // 
   const d = require('./heldtune.js')(bpm, duck), L = listen(d.x);
   for (const lv in LEVELS) {
     const m = makeMap(L, lv), long = m.filter((n) => n.len), part = (t) => d.parts.find((p) => t >= p.a - 0.05 && t < p.z - 0.05)?.name || '', real = d.longs.filter((q) => q.len > 0.6), got = real.filter((q) => long.some((n) => [n.t, ...(n.path || []).map((z) => n.t + z[0])].some((t) => Math.abs(t - q.t) < 0.05) && n.t + n.len > q.t + q.len - 0.35)), wrong = long.filter((n) => !n.path && /short|drums|repeated/.test(part(n.t)));
+{ const H = m.filter((n) => n.len > 0.6), E = H.map((h) => during(m, h)), pairs = E.flatMap((e, i) => H[i].path ? [] : e.slice(1).map((n, k) => n.c !== e[k].c)), some = E.filter((e) => e.length).length; check(`  ${bpm} ${lv}: drums during a hold are for the other finger, which moves about`, alone(m, 0.14) && (lv === 'easy' || some >= H.length * 0.5) && pairs.filter(Boolean).length >= pairs.length * 0.7, `${some} of ${H.length} holds, ${pairs.filter(Boolean).length} of ${pairs.length} move`); }
     check(`  ${bpm} ${lv}: held notes become long tiles, also under drums`, got.length >= real.length * 0.7, `${got.length} of ${real.length}`); check(`  ${bpm} ${lv}: short notes, drums and repeated notes do not`, !wrong.length, wrong.map((n) => part(n.t) + ' ' + n.len.toFixed(2)).join(', '));
   }
 }

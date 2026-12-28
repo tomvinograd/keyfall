@@ -275,10 +275,10 @@ function lasting(x, peak, ons, band, edge) {
 // flicks = seconds between two flick tiles at least, free = the time after one before the next tile
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.6, free: 0.55 },
-  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 1.1, free: 0.4 },
-  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.8, free: 0.31 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, free: 0.25 },
+  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.6, free: 0.55, other: 0.5 },
+  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 1.1, free: 0.4, other: 0.34 },
+  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.8, free: 0.31, other: 0.25 },
+  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, free: 0.25, other: 0.2 },
 };
 const LONG = 0.36, HELD = 0.2;   // a shorter sound is an ordinary tile; a note that is heard to go on for LONG is held for HELD at least
 const FREE = 0.15;   // after a long tile: time to lift the finger
@@ -403,7 +403,27 @@ function makeMap(L, level) {
     let c = place(); if (c === undefined && sure < 1.6 && Math.abs(d) < 3) { way = -way; c = place(); }   // the pitch says little here: the other way is as good
     if (c === undefined) continue; if (!room) z.c = c + way; n.c = c; n.flick = way; took.push(n.t); if (two) two.gone = true; if (drop) drop.gone = true;   // a flick is played alone, also where two tiles would come together
   }
-  return out.filter((n) => !n.gone);
+  // 7. while a finger holds, the other one plays on: one tile at a time, never two on top of the hold, all on one side of it so that the hands do not cross
+  const kept = out.filter((n) => !n.gone), more = [];
+  for (const [i, h] of kept.entries()) {
+    if (!h.len || (h.path && !C.pairs)) continue;   // on Easy a slide is enough by itself
+    const end = h.t + h.len, next = kept.slice(i + 1).find((q) => q.t > h.t), way = h.path || [];
+    const at = (t) => { let c = h.c; for (const [d, to] of way) if (t >= h.t + d) c = to; return c; }, around = (t) => [h.c, ...way.map((l) => l[1])].filter((c, k) => (k ? h.t + way[k - 1][0] : -9) < t + 0.4 && (way[k] ? h.t + way[k][0] : 1e9) > t - 0.4);
+    const here = notes.filter((o) => o.t >= h.t + C.other && o.t < end + 0.05 && (!next || next.t - o.t >= Math.max(C.gap, 0.12)) && (C.pairs || o.main) && !way.some(([d]) => Math.abs(h.t + d - o.t) < 0.15)).sort((a, b) => b.w - a.w), pick = [];
+    for (const o of here) if (pick.every((q) => Math.abs(q.t - o.t) >= C.other)) pick.push(o);
+    pick.sort((a, b) => a.t - b.t); let best = [];
+    for (const side of [1, -1]) {
+      const got = [];
+      for (const o of pick) {
+        const near = around(o.t), before = got[got.length - 1], can = [0, 1, 2, 3].filter((c) => near.every((q) => (c - q) * side > 0) && [...kept, ...more, ...got].every((q) => q === h || Math.max(o.t - q.t - q.len, q.t - o.t) >= C.same || (q.c !== c && !(q.path || []).some((l) => l[1] === c))));
+        if (!can.length) continue; const up = before ? Math.sign(o.p - before.p) : 0;   // it moves about, up with the pitch if there is room
+        const cost = (c) => (before ? (c === before.c ? 4 : (c - before.c) * up < 0 ? 1 : 0) : 0) + Math.abs(c - at(o.t) - 2 * side) * 0.4; can.sort((a, b) => cost(a) - cost(b)); got.push({ t: o.t, c: can[0], len: 0, p: o.p });
+      }
+      const worth = (g) => g.length + 0.6 * g.filter((q, k) => k && q.c !== g[k - 1].c).length; if (worth(got) > worth(best)) best = got;
+    }
+    for (const { t, c } of best) more.push({ t, c, len: 0 });
+  }
+  return [...kept, ...more].sort((a, b) => a.t - b.t);
 }
 
 const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, beats: L.beats, maps: m }; };

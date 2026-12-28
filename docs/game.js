@@ -113,7 +113,7 @@ function ride(t) {
 function letGo(n) { G.ride = G.ride.filter((o) => o !== n); held(n, n.seen, wayOf(n, n.seen)); }
 function follow(f, t) {   // a finger that holds a long tile keeps it; it moves on when the tile ends
   if (!G.run) return; flickOf(f, t);
-  const on = rides(f.x - 0.5, t); if (on) f.want = false;   // on a slide the way itself is the swipe
+  const on = G.ride.some((n) => { const x = wayOf(n, t), off = Math.abs(f.x - 0.5 - x); return off <= 1.3 && ![...fingers.values()].some((o) => o !== f && Math.abs(o.x - 0.5 - x) < off); }); if (on) f.want = false;   // the finger nearest to a slide rides it; another one may swipe from tile to tile meanwhile
   while ((on || !G.held[f.c]) && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { const from = f.c; f.way = f.x > f.c ? 1 : -1; f.c += f.way; if (!touched(from)) G.flash[from] = 0; if (!on) { f.want = true; reach(f, t); } }
   if (!on) reach(f, t);
 }

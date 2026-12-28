@@ -137,16 +137,17 @@ function lasting(x, peak, ons, band, edge) {
 // faint = a sound weaker than this does not end a long tile (none: every sound ends it)
 // same = two tiles in one column are never closer than this; the height of the tiles in game.js depends on it (APART)
 // slides = how many of the long tiles go over to other columns, turns = how often one of them may do it, every = after so many seconds without one a few single notes become one, bend = seconds between its turns at least
+// flicks = seconds between two flick tiles at least, free = the time after one before the next tile
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, slides: 0.7, turns: 1, every: 9, bend: 0.42 },
-  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, slides: 0.75, turns: 2, every: 7, bend: 0.34 },
-  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 3, every: 6, bend: 0.25 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 4, every: 5, bend: 0.21 },
+  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, slides: 0.7, turns: 1, every: 9, bend: 0.42, flicks: 8, free: 0.6 },
+  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, slides: 0.75, turns: 2, every: 7, bend: 0.34, flicks: 6, free: 0.42 },
+  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 3, every: 6, bend: 0.25, flicks: 5, free: 0.33 },
+  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, slides: 0.8, turns: 4, every: 5, bend: 0.21, flicks: 4, free: 0.27 },
 };
 const LONG = 0.36;   // a shorter one is an ordinary tile
 const FREE = 0.18;   // after a long tile: time to lift the finger
-const BEND = 0.16;   // a slide starts to bend this many seconds before a turn, and ends as long after it, or less when turns are close (game.js)
+const ONTO = 0.16, BEND = 0.16;   // a slide starts to bend this many seconds before a turn, and ends as long after it, or less when turns are close (game.js)
 
 function makeMap(L, level) {
   const C = LEVELS[level], { beats, sub } = L, spots = [];
@@ -224,6 +225,15 @@ function makeMap(L, level) {
       const c2 = [(c + 2) % 4, (c + 1) % 4, (c + 3) % 4].find((q) => o.t - last[q] >= C.same); if (c2 !== undefined) { out.push({ t: o.t, c: c2, len: 0 }); last[c2] = o.t; }
     }
     if (len) heldTo = o.t + len; prev = c;
+  });
+  // 6. flick tiles: strong single notes with a little room after them, pointing to the next tile, never off the screen.
+  // In busy songs, after twice as long without one, also without that room when the next tile is right beside it: the flick carries the finger onto it
+  const force = new Map(notes.map((o) => [o.t, o])), usual = notes.map((o) => o.s).sort((a, b) => a - b)[notes.length >> 1] || 0; let flicked = -9;
+  out.forEach((n, i) => {
+    const a = out[i - 1], z = out[i + 1], o = force.get(n.t); if (n.len || !z || n.t - flicked < C.flicks || !o) return;
+    const y = out[i + 2], before = a ? n.t - a.t - a.len : 9, room = z.t - n.t >= C.free && before >= 0.2 && o.s >= usual;
+    if (!room && (n.t - flicked < C.flicks * 2 || o.s < usual * 0.8 || Math.abs(z.c - n.c) !== 1 || z.t - n.t < ONTO || before < 0.1 || (y && y.t - z.t < 0.1))) return;
+    n.flick = n.c === 0 ? 1 : n.c === 3 ? -1 : z.c !== n.c ? Math.sign(z.c - n.c) : n.c === 1 ? 1 : -1; flicked = n.t;
   });
   return out;
 }

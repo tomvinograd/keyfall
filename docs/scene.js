@@ -28,6 +28,17 @@ function tilePlate(h, how) {   // how: 'glass', 'lit' (a swipe has it, or it was
     halo(g, d, hsl(h + 4, 100, 78, 0.9), 12); g.fillStyle = lamp; round(g, PAD + 7, y, ww - 14, bh, 11); g.fill();
   });
 }
+function arrowPlate(h, way) {   // a flick tile: its side is the tip of an arrow
+  const ww = W / 4 * 0.7, th = tileH(), bh = band(), l = light(h), tip = W / 4 * 0.24, r = Math.min(12, th / 3), m = PAD + th / 2, reach = Math.min(th / 2, 46);
+  return plate(ww + 2 * PAD, th + 2 * PAD, (g, d) => {
+    if (way < 0) { g.translate(ww + 2 * PAD, 0); g.scale(-1, 1); } const L = PAD - 2, R = PAD + ww - 6;
+    const path = () => { g.beginPath(); g.moveTo(L + r, PAD); g.lineTo(R - r, PAD); g.quadraticCurveTo(R, PAD, R, PAD + r); g.lineTo(R, m - reach + Math.min(r, reach / 2)); g.lineTo(R + tip - 2, m - 3); g.quadraticCurveTo(R + tip + 1, m, R + tip - 2, m + 3); g.lineTo(R, m + reach - Math.min(r, reach / 2)); g.lineTo(R, PAD + th - r); g.quadraticCurveTo(R, PAD + th, R - r, PAD + th); g.lineTo(L + r, PAD + th); g.quadraticCurveTo(L, PAD + th, L, PAD + th - r); g.lineTo(L, PAD + r); g.quadraticCurveTo(L, PAD, L + r, PAD); g.closePath(); };
+    const body = g.createLinearGradient(L, 0, R + tip, 0); body.addColorStop(0, hsl(shade(h, 0.7), 70, l - 26)); body.addColorStop(1, hsl(h + 14, 96, l + 14));
+    halo(g, d, hsl(h + 8, 95, l + 6, 0.75), 15); g.fillStyle = body; path(); g.fill(); g.shadowBlur = 0; g.strokeStyle = hsl(h, 100, 90, 0.9); g.lineWidth = 2; g.stroke();
+    const y = m - bh / 2, lamp = g.createLinearGradient(0, y, 0, y + bh); lamp.addColorStop(0, hsl(h + 4, 100, 84)); lamp.addColorStop(0.5, '#fff'); lamp.addColorStop(1, hsl(h + 4, 100, 84)); halo(g, d, hsl(h + 4, 100, 78, 0.9), 12); g.fillStyle = lamp; round(g, PAD + 7, y, ww - 14, bh, 11); g.fill(); g.shadowBlur = 0;
+    const q = Math.min(8, bh / 2 - 2.5); if (q > 3) { g.strokeStyle = hsl(h, 80, 26); g.lineWidth = 3.5; g.lineCap = g.lineJoin = 'round'; for (const k of [-1, 1]) { const x = PAD + ww / 2 + k * q * 0.75; g.beginPath(); g.moveTo(x - q / 2, m - q); g.lineTo(x + q / 2, m); g.lineTo(x - q / 2, m + q); g.stroke(); } }
+  });
+}
 function ribbonPlate(h, held) {   // the tail of a long tile: ends of 20, the middle is stretched
   const ww = W / 4 * 0.7, l = light(h);
   return plate(ww + 2 * PAD, 60 + 2 * PAD, (g, d) => {
@@ -48,8 +59,8 @@ function room(h) {
   }, SMALL);
 }
 function* painting(h, key) {   // one picture at a time
-  const A = { key, cover: G.cover, h, sky: room(h), glass: [], lit: [], tail: [], held: [], dot: [], dust: [dotPlate(h, 5), dotPlate(h + 10, 9)] }; yield;
-  for (const x of LANE) { A.glass.push(tilePlate(h + x, 'glass')); yield; A.lit.push(tilePlate(h + x, 'lit')); yield; A.tail.push(ribbonPlate(h + x)); A.held.push(ribbonPlate(h + x, true)); A.dot.push(dotPlate(h + x)); yield; }
+  const A = { key, cover: G.cover, h, sky: room(h), glass: [], lit: [], tail: [], held: [], arrow: { 1: [], [-1]: [] }, dot: [], dust: [dotPlate(h, 5), dotPlate(h + 10, 9)] }; yield;
+  for (const x of LANE) { A.glass.push(tilePlate(h + x, 'glass')); yield; A.lit.push(tilePlate(h + x, 'lit')); yield; A.tail.push(ribbonPlate(h + x)); A.held.push(ribbonPlate(h + x, true)); A.dot.push(dotPlate(h + x)); const c = A.dot.length - 1; if (c < 3) A.arrow[1][c] = arrowPlate(h + x, 1); if (c) A.arrow[-1][c] = arrowPlate(h + x, -1); yield; }
   A.gone = tilePlate(h, 'gone'); A.gold = dotPlate(46);
   A.top = plate(W, CAP, (g) => { g.drawImage(A.sky, 0, 0, W, H); g.globalCompositeOperation = 'destination-in'; const m = g.createLinearGradient(0, 0, 0, CAP); m.addColorStop(0.62, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, W, CAP); });   // tiles come out from under the score
   A.sun = plate(128, 128, (g) => { const b = g.createRadialGradient(64, 64, 0, 64, 64, 64); b.addColorStop(0, hsl(shade(h + 22, 0.55), 95, 62, 0.75)); b.addColorStop(0.35, hsl(shade(h + 14, 0.7), 90, 52, 0.34)); b.addColorStop(1, hsl(shade(h, 0.8), 90, 45, 0)); g.fillStyle = b; g.fillRect(0, 0, 128, 128); }, 1);
@@ -86,6 +97,10 @@ function sparks(c, n, gold, y, wide = 0.55) {
 }
 function turned(n, t) {   // a slide went over to the next column, and the finger with it
   const at = performance.now(), x = wayOf(n, t); G.pluck = 1; G.pop = at; buzz(12); G.rings = [...G.rings.filter((q) => at - q.at < 400), { x, at }]; if (!calm) sparks(x, 11, true, H * LINE, 0.4);
+}
+function flew(n) {   // the tile flies off the way the finger went
+  const at = performance.now(); G.pluck = 1; G.pop = at; buzz(16); G.fly = [...G.fly.filter((q) => at - q.at < 400), { c: n.c, way: n.flick, at }]; if (calm) return;
+  const w = W / 4; for (let k = 0; k < 14 && G.bits.length < 170; k++) G.bits.push({ x: (n.c + 0.5 + Math.random() * 0.4 * n.flick) * w, y: H * LINE + (Math.random() - 0.5) * 40, vx: n.flick * (160 + 420 * Math.random()), vy: -140 * Math.random(), r: 8 + Math.random() * 13, life: 0.3 + Math.random() * 0.35, age: 0, c: k % 2 ? 4 : n.c });
 }
 const buzz = (ms) => { if (G.buzz && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 const DUST = Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() }));
@@ -144,7 +159,7 @@ function draw(t) {
       if (n.hit === 2 && n.held === 1) continue; const on = n.hit === 1, low = on ? Math.min(b, line) : y(n.t), p = on ? A.held[n.c] : A.tail[n.c], tall = low - a; if (n.hit >= 2) g.globalAlpha = 0.35;
       if (tall > 0) { const e = Math.min(20, tall / 2), d = p.d, W2 = p.w * d, X = x - p.w / 2; g.drawImage(p, 0, 0, W2, (PAD + 20) * d, X, a - PAD, p.w, PAD + e); if (tall > 40) g.drawImage(p, 0, (PAD + 24) * d, W2, 12 * d, X, a + 20, p.w, tall - (on ? 20 : 20)); }
       if (!n.hit) put(A[n.swiped ? 'lit' : 'glass'][n.c], x, y(n.t)); else if (n.hit === 3) put(A.gone, x, y(n.t));
-    } else if (n.hit !== 1) put(n.hit === 3 ? A.gone : A[n.swiped ? 'lit' : 'glass'][n.c], x, b - th / 2);
+    } else if (n.hit !== 1) { if (n.flick && !n.hit && !calm) { const p = (now / 700) % 1; g.globalAlpha = 0.8 * Math.sin(Math.PI * p); g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; const e = x + n.flick * (w * 0.58 + 13 * p), m = b - th / 2; g.beginPath(); g.moveTo(e - 4 * n.flick, m - 8); g.lineTo(e + 4 * n.flick, m); g.lineTo(e - 4 * n.flick, m + 8); g.stroke(); g.lineCap = 'butt'; g.globalAlpha = 1; } put(n.hit === 3 ? A.gone : n.flick ? A.arrow[n.flick][n.c] : n.swiped ? A.lit[n.c] : A.glass[n.c], x, b - th / 2); }
   }
   // the slots: the light of a tile fits in
   const sh2 = Math.max(16, bh) + 8, last = [0, 1, 2, 3].map((c) => G.fx.find((f) => f.c === c));
@@ -154,6 +169,7 @@ function draw(t) {
   add(true);
   for (const f of G.fx) { if (f.i === 3) continue; const p = past(f.at, 340, now), x = (f.c + 0.5) * w; if (p < 1) { g.globalAlpha = (1 - p) ** 2 * (f.i || G.held[f.c] ? 0.55 : 0.9); put(A.lit[f.c], x, f.y, 1 + (calm ? 0 : 0.12 * soft(p)), 1 + (calm ? 0 : 0.42 * soft(p))); }
     if (f.i === 0 && !calm && p < 1) { const s = soft(p); g.globalAlpha = 0.8 * (1 - p); g.lineWidth = 3 * (1 - p) + 0.5; g.strokeStyle = hsl(A.h + LANE[f.c], 100, 82); round(g, x - ww / 2 - 46 * s, line - sh2 / 2 - 46 * s, ww + 92 * s, sh2 + 92 * s, 10 + 34 * s); g.stroke(); g.globalAlpha = 0.75 * (1 - p); g.fillStyle = '#fff'; const q = W * s; for (const k of [-1, 1]) { const e = g.createLinearGradient(x + k * q, 0, x + k * Math.max(0, q - 90), 0); e.addColorStop(0, 'rgba(255,255,255,1)'); e.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = e; g.fillRect(Math.min(x + k * q, x + k * Math.max(0, q - 90)), line - 2.5, Math.min(90, q), 5); } } }
+  for (const q of G.fly) { const p = past(q.at, 320, now); if (p < 1) for (const k of [0, 1, 2]) { g.globalAlpha = (1 - p) * [0.95, 0.45, 0.2][k]; put(A.arrow[q.way][q.c], (q.c + 0.5) * w + q.way * w * (calm ? 0 : Math.max(0, 2.1 * soft(p) - 0.32 * k)), line); } }
   for (const q of G.rings) { const p = past(q.at, 380, now); if (p < 1 && !calm) { const s = soft(p); g.globalAlpha = 0.9 * (1 - p); g.lineWidth = 4 * (1 - p) + 0.5; g.strokeStyle = hsl(A.h + 10, 100, 84); g.beginPath(); g.arc((q.x + 0.5) * w, line, 18 + 62 * s, 0, 7); g.stroke(); } }
   for (const n of G.ride) { const c = wayOf(n, t), k = calm ? 1 : 1 + 0.25 * beat; g.globalAlpha = n.off ? 0.35 : 0.95; put(A.dot[Math.round(c)], (c + 0.5) * w, line, 4 * k); if (!calm && G.run && !n.off && Math.random() < dt * 45) sparks(c, 1, Math.random() < 0.4, line, 0.4); }
   G.held.forEach((n, c) => { if (!n) return; const k = calm ? 1 : 1 + 0.25 * beat; g.globalAlpha = 0.9; put(A.dot[c], (c + 0.5) * w, line, 2.8 * k, 4 * k); if (!calm && G.run && Math.random() < dt * 34) sparks(c, 1, Math.random() < 0.4, line, 0.6); });

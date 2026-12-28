@@ -1,8 +1,9 @@
 // Playing a map: the clock, the taps and the score. What it looks like is in scene.js.
 'use strict';
-const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, TURN = 50, KEYS = 'dfjk';
+const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, TURN = 50, FLICK = 50, KEYS = 'dfjk';
 const FALL = { easy: 1.96, normal: 1.69, hard: 1.51, extreme: 1.38, mine: 1.51 };   // seconds from the top to the line, at normal speed
 const APART = { easy: 0.6, normal: 0.5, hard: 0.42, extreme: 0.36 };   // tiles in one column are at least this far apart: `same` in analyze.js
+// A flick tile has flick: 1 (to the right) or -1: after the tap the finger moves that way.
 // A slide is a long tile with a path: [[seconds after its start, the column it goes to], ...]. It is between the two columns at that moment.
 const BEND = 0.16, half = (n, k) => { const d = n.path[k][0]; return Math.min(BEND, (d - (k ? n.path[k - 1][0] : 0)) / 2, (k + 1 < n.path.length ? n.path[k + 1][0] - d : n.len - d) / (k + 1 < n.path.length ? 2 : 1)); };
 function wayOf(n, t) {   // the column at time t, in between while it bends
@@ -24,7 +25,7 @@ function sound() {
 }
 const boost = (combo) => 1 + Math.min(combo, 50) / 50;   // up to double after 50 in a row
 
-const G = { on: false, fast: 1 };   // fast = the player's own tile speed, 1 = normal
+const G = { on: false, fast: 1, knows: {} };   // fast = the player's own tile speed, 1 = normal
 const board = document.getElementById('board'), el = (id) => document.getElementById(id);
 let g2 = null, W = 0, H = 0;
 function fit() { const d = Math.min(2, devicePixelRatio || 1); W = board.clientWidth; H = board.clientHeight; board.width = W * d; board.height = H * d; g2 = board.getContext('2d', { alpha: false }); g2.setTransform(d, 0, 0, d, 0, 0); if (G.notes && !G.run) draw(G.now); }
@@ -38,11 +39,11 @@ function sync(hard) {
   if (hard || Math.abs(d) > 0.06) { G.a = real; G.b = p; } else G.a += d * 0.08;
 }
 function reset(o, notes) {
-  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], told: false, fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pluck: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] || closest(notes); setNotes(notes);
+  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pluck: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] || closest(notes); setNotes(notes);
   el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').className = ''; el('hint').textContent = 'Tap when the light in a tile is on the line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
-  G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0) + (n.path ? n.path.length * TURN : 0), 0);
+  G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0) + (n.path ? n.path.length * TURN : 0) + (n.flick ? FLICK : 0), 0);
 }
 
 async function startGame({ buffer, notes, level, offset, hue, art, onEnd, from = 0 }) {   // from = a try-out in the middle of the song
@@ -80,6 +81,7 @@ function down(c, t) {
 }
 function click(n, t) {
   const c = n.c, e = t - n.t; n.hit = 1; const i = HIT.findIndex((h) => Math.abs(e) <= h[0]); judge(i < 0 ? 2 : i, n, c, e); if (n.len) { n.from = e > reachOf(n) ? t : n.t; if (n.path) { n.seen = t; n.turn = n.path.filter(([d]) => n.t + d < t).length; G.ride.push(n); } else G.held[c] = n; }
+  if (n.flick) { const q = { n, t, f: null }; G.flicks.push(q); if (n.way === n.flick) flicked(q); }   // a swipe that came the same way has done it
   if (G.errs.length > 2) el('hint').hidden = true;
 }
 // A swipe: a finger slides from column to column, as far and as long as it likes, and clicks one tile in each column it comes to.
@@ -87,23 +89,30 @@ function click(n, t) {
 const AHEAD = 0.5;
 function reach(f, t) {
   const n = f.want && G.notes.slice(G.first).find((o) => colOf(o, t) === f.c && !o.hit && !o.swiped && t <= untilOf(o)); if (!n || n.t > t + AHEAD) return;
-  f.want = false; n.swiped = true; if (t >= n.t) { G.flash[n.c] = performance.now(); click(n, t); }
+  f.want = false; n.swiped = true; n.way = f.way; if (t >= n.t) { G.flash[n.c] = performance.now(); click(n, t); bind(f); }
 }
+function extra(points) { G.score += Math.round(points * boost(G.combo)); G.base += points; G.combo++; G.top = Math.max(G.top, G.combo); hud(); }
+const learnt = (k) => { if (G.knows[k]) return; G.knows[k] = true; if (G.learnt) G.learnt(k); };
+// Flick: after the tap the finger has SOON seconds to go FAR columns the way the tile points. Without it the tap still counts.
+const FAR = 0.28, SOON = 0.4;
+function bind(f) { for (const q of G.flicks) if (!q.f && (!q.free || q.n.c === f.c)) { q.f = f; q.x = f.x; } }
+function flickOf(f, t) { for (const q of G.flicks) if (q.f === f && (f.x - q.x) * q.n.flick >= FAR && t - q.t <= SOON) flicked(q); }
+function flicked(q) { G.flicks = G.flicks.filter((o) => o !== q); q.n.flicked = true; learnt('flick'); flew(q.n); extra(FLICK); }
 // Riding a slide: a finger has to stay near its path. Near is almost a column to each side, and losing it for a moment is all right.
 const NEARBY = 0.85, LOST = 0.28, keys = new Set();
 const rides = (c, t) => G.ride.some((n) => Math.abs(wayOf(n, t) - c) <= 1.3), near = (n, t) => { const x = wayOf(n, t); return [...fingers.values()].some((f) => Math.abs(f.x - 0.5 - x) <= NEARBY) || [...keys].some((c) => Math.abs(c - x) <= NEARBY); };
 function ride(t) {
   for (const n of [...G.ride]) {
     const end = n.t + n.len, on = near(n, Math.min(t, end)); if (on) n.seen = Math.min(t, end); n.off = !on;
-    while (n.turn < n.path.length && t >= n.t + n.path[n.turn][0] && (on || t > n.t + n.path[n.turn][0] + LOST)) { if (on) { G.score += Math.round(TURN * boost(G.combo)); G.base += TURN; G.combo++; G.top = Math.max(G.top, G.combo); if (!G.knows) { G.knows = true; if (G.learnt) G.learnt(); } turned(n, t); hud(); } n.turn++; }
+    while (n.turn < n.path.length && t >= n.t + n.path[n.turn][0] && (on || t > n.t + n.path[n.turn][0] + LOST)) { if (on) { learnt('slide'); turned(n, t); extra(TURN); } n.turn++; }
     if (t >= end || t - n.seen > LOST) letGo(n);
   }
 }
 function letGo(n) { G.ride = G.ride.filter((o) => o !== n); held(n, n.seen, wayOf(n, n.seen)); }
 function follow(f, t) {   // a finger that holds a long tile keeps it; it moves on when the tile ends
-  if (!G.run) return;
+  if (!G.run) return; flickOf(f, t);
   const on = rides(f.x - 0.5, t); if (on) f.want = false;   // on a slide the way itself is the swipe
-  while ((on || !G.held[f.c]) && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { const from = f.c; f.c += f.x > f.c ? 1 : -1; if (!touched(from)) G.flash[from] = 0; if (!on) { f.want = true; reach(f, t); } }
+  while ((on || !G.held[f.c]) && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { const from = f.c; f.way = f.x > f.c ? 1 : -1; f.c += f.way; if (!touched(from)) G.flash[from] = 0; if (!on) { f.want = true; reach(f, t); } }
   if (!on) reach(f, t);
 }
 function up(c, t) {
@@ -126,7 +135,11 @@ function frame() {
       n.hit = 3; judge(3, n, n.c); } }
   if (G.errs.length > 2 || G.tally[3] > 2) el('hint').hidden = true;
   ride(t);
-  if (!G.knows || G.told) { const n = !G.knows && G.notes.slice(G.first, G.first + 30).find((o) => o.path && o.t - t < 1.6 && t < o.t + o.len && o.hit < 2); if (n) { el('hint').textContent = 'Hold it and follow the bend'; el('hint').className = 'high'; el('hint').hidden = false; G.told = true; } else if (G.told) { el('hint').hidden = true; G.told = false; } }
+  G.flicks = G.flicks.filter((q) => t - q.t <= SOON + 0.1);   // 0.1: a touch may still be on its way
+  if (!G.knows.slide || !G.knows.flick || G.told) {   // the first of a new kind is explained
+    const n = G.notes.slice(G.first, G.first + 30).find((o) => ((o.path && !G.knows.slide) || (o.flick && !G.knows.flick)) && o.t - t < 1.6 && t < o.t + Math.max(o.len, 0.1) && o.hit < 2);
+    if (n) { el('hint').textContent = n.path ? 'Hold it and follow the bend' : 'Tap it, then flick the way it points'; el('hint').className = 'high'; el('hint').hidden = false; G.told = true; } else if (G.told) { el('hint').hidden = true; G.told = false; }
+  }
   G.held.forEach((n, c) => { if (n && t >= n.t + n.len) up(c, t); });
   if (!G.whole && G.first === G.notes.length && G.tally[3] === 0 && G.notes.length > 9) { G.whole = true; G.mark = { at: performance.now(), big: '', text: 'Every tile!' }; }
   el('bar').value = Math.max(0, Math.min(1, t / G.dur)); draw(t);
@@ -136,12 +149,13 @@ function frame() {
 
 // taps: the time of the touch itself, not the time the page got to it
 const touchAt = (e) => { const p = performance.now(), s = e.timeStamp; return timeAt(s > 0 && s <= p && p - s < 200 ? s : p); };
-const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, x: where it is, want: it slid in and has not clicked here yet }
-board.addEventListener('pointerdown', (e) => { e.preventDefault(); const x = across(e), c = Math.max(0, Math.min(3, Math.floor(x))); down(c, touchAt(e)); fingers.set(e.pointerId, { c, x, want: false }); });
+const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, x: where it is, want: it slid in and has not clicked here yet, way: 1 when it last went right, -1 left }
+board.addEventListener('pointerdown', (e) => { e.preventDefault(); const x = across(e), c = Math.max(0, Math.min(3, Math.floor(x))); const f = { c, x, want: false, way: 0 }; down(c, touchAt(e)); fingers.set(e.pointerId, f); bind(f); });
 board.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f) { f.x = Math.max(0, Math.min(3.99, across(e))); follow(f, touchAt(e)); } });
-const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (touched(f.c)) return; G.flash[f.c] = performance.now(); if (G.run) up(f.c, touchAt(e)); };
+const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; if (e.type === 'pointerup' && G.run) { f.x = Math.max(0, Math.min(3.99, across(e))); flickOf(f, touchAt(e)); } for (const q of G.flicks) if (q.f === f) { q.f = null; q.free = true; }   // another touch on it may still flick
+  fingers.delete(e.pointerId); if (touched(f.c)) return; G.flash[f.c] = performance.now(); if (G.run) up(f.c, touchAt(e)); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift); board.addEventListener('contextmenu', (e) => e.preventDefault());
 board.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-addEventListener('keydown', (e) => { if (!G.on || e.repeat) return; if (e.key === 'Escape') { if (el('paused').hidden) pauseGame(); else resumeGame(); return; } const c = KEYS.indexOf(e.key.toLowerCase()); if (c >= 0 && G.run) { keys.add(c); down(c, touchAt(e)); } });
+addEventListener('keydown', (e) => { if (!G.on || e.repeat) return; if (e.key === 'Escape') { if (el('paused').hidden) pauseGame(); else resumeGame(); return; } const c = KEYS.indexOf(e.key.toLowerCase()); if (c < 0 || !G.run) return; keys.add(c); const t = touchAt(e), q = G.flicks.find((q) => !q.f && q.n.c + q.n.flick === c && t - q.t <= SOON), tile = q && G.notes.slice(G.first).some((o) => !o.hit && colOf(o, t) === c && Math.abs(o.t - t) <= reachOf(o)); if (q) flicked(q); if (!q || tile) down(c, t); });   // on a keyboard a flick is the next key
 addEventListener('keyup', (e) => { const c = KEYS.indexOf(e.key.toLowerCase()); if (c >= 0) keys.delete(c); if (c >= 0 && G.run) up(c, touchAt(e)); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });

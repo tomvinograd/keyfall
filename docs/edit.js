@@ -40,7 +40,8 @@ function set(notes, sel = null) { E.notes = notes.sort(order); E.sel = sel; E.sa
 const swap = (n, to) => set([...E.notes.filter((o) => o !== n), to], to);
 const clash = (a, b) => legs(a).some((p) => legs(b).some((q) => p.c === q.c && q.a - p.z < NEAR - 1e-6 && p.a - q.z < NEAR - 1e-6));
 const fits = (n, but) => n.t >= 0 && n.t + n.len <= E.dur && !E.notes.some((o) => o !== but && clash(o, n));
-const LEG = 0.2, shape = (n, len, path = n.path || []) => { const p = len < 0.14 ? [] : path.filter(([d]) => d <= len - LEG * 0.7), to = { t: n.t, c: n.c, len: len < 0.14 ? 0 : len }; if (p.length) to.path = p; return to; };   // LEG = the shortest piece of a slide, in seconds
+const inward = (c, way) => (c === 0 ? 1 : c === 3 ? -1 : way);   // a flick never goes off the screen: there Android's own back swipe is
+const LEG = 0.2, shape = (n, len, path = n.path || []) => { const p = len < 0.14 ? [] : path.filter(([d]) => d <= len - LEG * 0.7), to = { t: n.t, c: n.c, len: len < 0.14 ? 0 : len }; if (p.length) to.path = p; if (n.flick && !to.len) to.flick = inward(n.c, n.flick); return to; };   // LEG = the shortest piece of a slide, in seconds
 function add(n) { if (!fits(n)) return tell('Too close to another tile in this column.'); mark(); set([...E.notes, n], n); }
 function step(from, to) { if (!from.length) return; halt(); to.push(E.notes); set([...from.pop()]); }
 $('undo').onclick = () => step(E.back, E.fwd); $('redo').onclick = () => step(E.fwd, E.back);
@@ -50,6 +51,7 @@ function longer(d) {   // to the next or the last line of the grid
   resize(n, to - n.t, true);
 }
 function resize(n, len, step, path) { const to = shape(n, len, path); if (to.len === n.len && JSON.stringify(to.path) === JSON.stringify(n.path)) return n; if (!fits(to, n)) { if (step) tell('Another tile or the end of the song is in the way.'); return n; } if (step) mark(); swap(n, to); return to; }
+$('flick').onclick = () => { const n = E.sel; if (!n || n.len) return; const to = shape(n, 0), edge = n.c === 0 || n.c === 3; if (!n.flick) to.flick = inward(n.c, 1); else if (n.flick === 1 && !edge) to.flick = -1; else delete to.flick; mark(); swap(n, to); };   // none, right, left
 $('remove').onclick = remove; $('longer').onclick = () => longer(1); $('shorter').onclick = () => longer(-1);
 function begin() { $('beginCancel').hidden = !E.notes.length; $('begin').showModal(); }
 $('restart').onclick = () => { halt(); begin(); }; $('beginCancel').onclick = () => $('begin').close();
@@ -95,6 +97,7 @@ function settle(take) {
     let t = snap(k.t, div); if (first && k.t - first.t <= TOGETHER) t = E.div ? last : t; else { if (last !== null && t <= last + 0.001) t = div ? Math.min(last + beat / (div === E.div ? div * 2 : div), last + k.t - first.t) : k.t; first = k; }
     last = t; const len = k.end - k.t >= 0.3 ? snap(k.end, div) - t : 0; const path = []; let was = 0, col = k.c;   // the columns the finger went to
     if (len) for (const [at, c] of k.path || []) { const d = snap(at, div) - t; if (c === col) continue; if (path.length && d - was < LEG * 0.9) { path.pop(); col = path.length ? path.at(-1)[1] : k.c; if (c === col) { was = path.length ? path.at(-1)[0] : 0; continue; } path.push([was, c]); } else if (d >= LEG * 0.9) { path.push([d, c]); was = d; } else continue; col = c; }
+    const gone = k.path && k.path[0]; if (!len && gone) { out.push({ t, c: k.c, len: 0, flick: inward(k.c, Math.sign(gone[1] - k.c)) }); continue; }   // a quick move to the side is a flick
     out.push(shape({ t, c: k.c, path }, path.length ? Math.max(len, was + LEG) : len));
   }
   return out;
@@ -109,7 +112,7 @@ function tried() { stopGame(); trial = null; go('edit'); look(); }
 function tell(t) { hushed(); $('tip').textContent = t; $('tip').hidden = false; $('chosen').hidden = true; E.tell = setTimeout(() => { E.tell = 0; look(); }, 2600); }
 function look() {
   if (!E.tell || E.sel) { hushed(); $('chosen').hidden = !E.sel; $('tip').hidden = !!E.sel; $('tip').textContent = E.mode === 'rec' ? 'Tap the columns in time with the song. Hold for a long tile, and slide to another column to bend it.' : E.mode ? 'You hear a click on every tile.' : E.notes.length ? 'Tap to add a tile, or tap one to change it: pull its arrow up to make it long, then sideways to bend it.' : 'Tap anywhere to add a tile. The yellow marks are notes in the song.'; }
-  if (E.sel) $('shorter').disabled = !E.sel.len;
+  if (E.sel) { $('shorter').disabled = !E.sel.len; $('flick').disabled = !!E.sel.len; $('flick').textContent = E.sel.flick ? (E.sel.flick > 0 ? 'Flick →' : '← Flick') : 'Flick'; }
   $('undo').disabled = !E.back.length; $('redo').disabled = !E.fwd.length; $('restart').hidden = !!E.mode || !!E.sel; $('hear').textContent = E.mode === 'play' ? 'Stop' : 'Play'; $('rec').textContent = E.mode === 'rec' ? 'Stop' : 'Tap along'; $('rec').classList.toggle('on', E.mode === 'rec'); ask2();
 }
 $('seek').oninput = () => { halt(); E.fly = 0; E.pos = +$('seek').value; ask2(); };
@@ -140,6 +143,7 @@ function show(now) {
     } else if (sel) { g.fillStyle = '#fff'; box(x - 4, a - 4, ww + 8, b - a + 8, 13); } const k = h + LANE[n.c], ex = (endCol(n) + 0.5) * w, l = light(k), mid = b - th / 2, bh = Math.max(4, Math.min(12, th * 0.34));
     if (n.len && !n.path) { g.fillStyle = hsl(k, 60, l - 24); box(x, a, ww, b - a, 10); g.fillStyle = hsl(k, 100, 86); box(x + ww / 2 - 2, a + 8, 4, mid - a - 8, 2); }
     const body = g.createLinearGradient(0, mid - th / 2, 0, mid + th / 2); body.addColorStop(0, hsl(k, 62, l - 26)); body.addColorStop(0.5, hsl(k, 86, l)); body.addColorStop(1, hsl(k, 66, l - 28)); g.fillStyle = body; box(x, mid - th / 2, ww, th, 10); g.fillStyle = '#fff'; box(x + 6, mid - bh / 2, ww - 12, bh, 6);   // the light, as in the game
+    if (n.flick) { const q = Math.min(11, th * 0.42), e = n.flick > 0 ? x + ww : x; g.fillStyle = hsl(k, 100, 84); g.beginPath(); g.moveTo(e - 2 * n.flick, mid - q); g.lineTo(e + (q + 3) * n.flick, mid); g.lineTo(e - 2 * n.flick, mid + q); g.fill(); }
     if (sel) { const kx = ex, ky = a - KNOB; g.fillStyle = '#fff'; g.fillRect(kx - 2, ky, 4, KNOB - 4); g.beginPath(); g.arc(kx, ky, 13, 0, 7); g.fill(); g.strokeStyle = '#10202c'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(kx - 5, ky + 2); g.lineTo(kx, ky - 4); g.lineTo(kx + 5, ky + 2); g.stroke(); }
   };
   for (const n of E.notes) if (n !== E.sel && n.t < top && n.t + n.len > low) tile(n); if (E.sel) tile(E.sel, true);
@@ -170,7 +174,7 @@ function drag() {
     resize(n, path.length ? Math.max(d, path.at(-1)[0] + LEG) : d, false, path); ask2(); return;
   }
   const by = colAt(P.x) - colAt(P.x0), lanes = [P.n.c, ...(P.n.path || []).map((q) => q[1])].map((c) => c + by); if (lanes.some((c) => c < 0 || c > 3)) return;
-  const to = { ...n, c: lanes[0], ...(n.path && { path: P.n.path.map((q, i) => [q[0], lanes[i + 1]]) }), t: Math.abs(P.y - P.y0) < 12 ? P.n.t : snap(P.n.t + tOf(P.y) - P.t0) }; if ((to.c !== n.c || to.t !== n.t) && fits(to, n)) swap(n, to);
+  const to = { ...n, c: lanes[0], ...(n.path && { path: P.n.path.map((q, i) => [q[0], lanes[i + 1]]) }), ...(n.flick && { flick: inward(lanes[0], P.n.flick) }), t: Math.abs(P.y - P.y0) < 12 ? P.n.t : snap(P.n.t + tOf(P.y) - P.t0) }; if ((to.c !== n.c || to.t !== n.t) && fits(to, n)) swap(n, to);
 }
 paper.addEventListener('pointermove', (e) => {
   if (E.mode === 'rec' && pens.has(e.pointerId)) { const k = E.keys[pens.get(e.pointerId)], x = spotAt(e).x / eW * 4 - 0.5; if (k) { const was = k.path.length ? k.path.at(-1)[1] : pens.get(e.pointerId); if (Math.abs(x - was) > 0.6) k.path.push([touchAt(e), Math.max(0, Math.min(3, Math.round(x)))]); } return; }

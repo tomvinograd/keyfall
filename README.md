@@ -16,6 +16,7 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Swipe:** a finger that slides into another column clicks the next tile there too. One finger can go on from tile to tile without lifting.
 - **Your own maps (`edit.js`):** an editor on the song page. Tap to add a tile, drag it or its end, tap along with the song, try it from any point, undo. Starts empty or from the game's own tiles. Kept on the device as `mine:` + song, apart from the made tiles, so a new TILES number does not touch them.
 - **Long tiles:** where a note of the tune is held. Its overtones are followed, so drums over it do not end it; the next note of the tune does. Drum hits during a long tile get no tile.
+- **Gold band:** drawn on every tile as high as the Perfect window, so it lies on the line exactly while a tap is Perfect. Other hits say Early or Late.
 - **Score:** 100, 70 or 40 a tile (within 45 ms, within 90 ms, or any time the tile touches the line), up to double for tiles in a row, and up to 50 for holding a long tile.
 
 `docs/` is the site: `analyze.js` turns sound into tiles, `game.js` plays them, `app.js` finds and keeps songs, `demo.js` is the built-in tune. The font is Rubik (SIL Open Font License).

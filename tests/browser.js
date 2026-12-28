@@ -117,6 +117,13 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
           G.run = true; down(1, 2 + d); G.run = false; const hit = n.hit > 0, touches = low >= line - 2 && (len ? y(2 + len) <= line : high <= line + 2); if (hit) hits++; if (touches && !hit) wrong++;
         } out[fast + level + (len ? ' long' : '')] = [wrong, hits]; }
       G.fast = 1; return out; }); check('a tile that touches the line can always be hit, and not much longer', Object.values(r).every(([wrong, hits]) => wrong === 0 && hits < 130), say(r));
+    r = await $(() => { const out = {}; document.body.dataset.screen = 'game'; for (const fast of [0.4, 1, 2]) for (const level of ['easy', 'normal', 'hard', 'extreme']) for (const len of [0, 0.6]) {   // the picture itself: is there gold at the line, and is that when a tap is Perfect?
+        G.fast = fast; let wrong = 0; for (let d = -0.12; d < 0.12; d += 0.004) {
+          if (Math.abs(Math.abs(d) - 0.045) * speed() < 2.5) continue;   // the very edge of the band
+          reset({ level, offset: 0, hue: 200, dur: 9 }, [{ t: 2, c: 1, len }]); const dpr = board.width / W; draw(2 + d); const at = (y) => { const [r, gg, b] = g2.getImageData(Math.round((1.15 * W / 4 + 14) * dpr), Math.round(y * dpr), 1, 1).data; return r > 200 && gg > 160 && b < 120; };
+          const mid = H * LINE + d * speed(), top = mid - band() / 2 + 1.5, low = mid + band() / 2 - 1.5, gold = at(top) && at(low), over = top - 1.5 <= H * LINE && low + 1.5 >= H * LINE; G.run = true; down(1, 2 + d); G.run = false; if (!gold || over !== (G.tally[0] === 1)) wrong++;
+        } out[fast + level + (len ? ' long' : '')] = wrong; }
+      G.fast = 1; return out; }); check('the gold band is on the line exactly while a tap is Perfect', Object.values(r).every((x) => x === 0), say(r));
     r = await $(async () => {
       document.body.dataset.screen = 'game'; reset({ level: 'easy', offset: 0, hue: 200, dur: 9 }, [{ t: 5, c: 1, len: 0 }]); G.run = true; G.a = 0; G.b = performance.now(); const all = () => [0, 1, 2, 3].map((c) => +glow(c, performance.now()).toFixed(1)).join(' ');
       const ev = (k, x) => board.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 77, clientX: x * innerWidth / 4, clientY: 500 })), out = []; ev('pointerdown', 0.5); out.push(all()); ev('pointermove', 1.5); out.push(all()); ev('pointermove', 3.5); out.push(all()); ev('pointermove', 2.5); out.push(all()); ev('pointerup', 2.5); await new Promise((z) => setTimeout(z, 300)); out.push(all()); G.run = false; return out; });

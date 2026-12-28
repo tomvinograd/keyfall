@@ -29,7 +29,7 @@ function sync(hard) {
 }
 function reset(o, notes) {
   Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9 }, o); G.apart = APART[G.level] || closest(notes); setNotes(notes);
-  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
+  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap when the gold band on a tile is on the white line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
@@ -56,9 +56,10 @@ function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G
 // A tile can be hit for as long as it touches the line on the screen, a long one until its end
 const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = () => Math.max(G.level === 'mine' ? 12 : 34, Math.min(tallest(), G.apart * speed() - 6));   // one height for all
 const reachOf = (n) => Math.max(LATE, (tileH() / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
-function judge(i, n, c) {
+const band = () => Math.max(6, Math.min(tileH() - 12, 2 * HIT[0][0] * speed()));   // the gold band on a tile: it lies on the line exactly as long as a tap is Perfect
+function judge(i, n, c, e = 0) {
   G.tally[i]++; if (i === 3) G.combo = 0; else { G.score += Math.round(HIT[i][1] * boost(G.combo)); G.base += HIT[i][1]; G.combo++; G.top = Math.max(G.top, G.combo); }
-  G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
+  G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, e, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
 }
 function down(c, t) {
   if (!G.run) return; G.flash[c] = performance.now(); let n = null;
@@ -68,7 +69,7 @@ function down(c, t) {
   if (Math.abs(t - n.t) <= reachOf(n)) G.errs.push(t - n.t); click(n, t);
 }
 function click(n, t) {
-  const c = n.c, e = t - n.t; n.hit = 1; const i = HIT.findIndex((h) => Math.abs(e) <= h[0]); judge(i < 0 ? 2 : i, n, c); if (n.len) { G.held[c] = n; n.from = e > reachOf(n) ? t : n.t; }
+  const c = n.c, e = t - n.t; n.hit = 1; const i = HIT.findIndex((h) => Math.abs(e) <= h[0]); judge(i < 0 ? 2 : i, n, c, e); if (n.len) { G.held[c] = n; n.from = e > reachOf(n) ? t : n.t; }
   if (G.errs.length > 2) el('hint').hidden = true;
 }
 // A swipe: a finger slides from column to column, as far and as long as it likes, and clicks one tile in each column it comes to.
@@ -115,6 +116,7 @@ function draw(t) {
   g.fillStyle = 'rgba(255,255,255,.16)'; for (let c = 1; c < 4; c++) g.fillRect(c * w - 0.5, 0, 1, H);
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, line - 9, W, 18); g.fillStyle = '#fff'; g.fillRect(0, line - 2, W, 4);
   const box = (x, a, ww, hh, r) => { g.beginPath(); g.roundRect(x, a, ww, Math.max(0, hh), Math.min(r, ww / 2, Math.max(0, hh / 2))); g.fill(); };
+  const gold = (n, x, ww, mid) => { const bh = band(); g.fillStyle = n.swiped ? '#fff' : '#ffcf4a'; box(x + 6, mid - bh / 2, ww - 12, bh, 5); };
   for (let i = Math.max(0, G.first - 12); i < G.notes.length; i++) {
     const n = G.notes[i], th = tileH(), b = y(n.t) + th / 2, a = y(n.t + n.len) - th / 2; if (b < -tall) break; if (a > H || b < 0) continue;
     const x = (n.c + 0.15) * w, ww = w * 0.7;   // thinner than its column
@@ -122,15 +124,15 @@ function draw(t) {
       if (n.hit === 2 && n.held === 1) continue; const low = n.hit === 1 ? Math.min(b, line) : b;
       if (n.hit === 1) { g.fillStyle = 'rgba(255,255,255,.35)'; box(x - 3, a - 3, ww + 6, low - a + 6, 15); }
       g.fillStyle = n.hit >= 2 ? 'rgba(10,14,22,.3)' : '#0a0e16'; box(x, a, ww, low - a, 12); if (n.hit >= 2) continue;
-      g.fillStyle = `hsl(${h + 45} 90% 72%)`; box(x + ww / 2 - 3, a + 14, 6, low - a - 14 - (n.hit ? 0 : th / 2), 3); if (!n.hit) { g.beginPath(); g.arc(x + ww / 2, b - th / 2, Math.min(11, ww * 0.14), 0, 7); g.fill(); }
-    } else if (n.hit !== 1) { g.fillStyle = n.hit === 3 ? 'rgba(255,72,72,.6)' : '#0a0e16'; box(x, b - th, ww, th, 12); if (!n.hit) { g.fillStyle = n.swiped ? '#ffe07a' : 'rgba(255,255,255,.2)'; box(x + 9, b - th + 7, ww - 18, 3, 2); } }
+      g.fillStyle = `hsl(${h + 45} 90% 72%)`; box(x + ww / 2 - 3, a + 14, 6, low - a - 14 - (n.hit ? 0 : th / 2), 3); if (!n.hit) gold(n, x, ww, b - th / 2);
+    } else if (n.hit !== 1) { g.fillStyle = n.hit === 3 ? 'rgba(255,72,72,.6)' : '#0a0e16'; box(x, b - th, ww, th, 12); if (!n.hit) gold(n, x, ww, b - th / 2); }
   }
   const top = g.createLinearGradient(0, 0, 0, 92); top.addColorStop(0, `hsl(${h} 62% 16%)`); top.addColorStop(0.62, `hsl(${h} 62% 18% / .94)`); top.addColorStop(1, `hsl(${h} 62% 20% / 0)`); g.fillStyle = top; g.fillRect(0, 0, W, 92);   // tiles come out from under the score
   G.bits = G.bits.filter((p) => now - p.at < 520); g.fillStyle = '#fff';
   for (const p of G.bits) { const s = (now - p.at) / 1000; g.globalAlpha = 1 - s / 0.52; g.fillRect((p.c + 0.5 + p.x * 0.7) * w + p.vx * s, line + p.vy * s + 700 * s * s, p.r, p.r); } g.globalAlpha = 1;
   G.fx = G.fx.filter((f) => now - f.at < 450); const f = G.fx.at(-1); g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,14,22,.75)'; g.fillStyle = '#fff';
   const write = (s, size, at) => { g.font = `800 ${size}px Rubik, system-ui, sans-serif`; g.lineWidth = 6; g.strokeText(s, W / 2, at); g.fillText(s, W / 2, at); };
-  if (f) { const p = (now - f.at) / 450; g.globalAlpha = Math.min(1, 2.5 - 2.5 * p); g.fillStyle = f.i === 0 ? '#ffe07a' : f.i === 3 ? '#ffb3a8' : '#fff'; write(f.i === 3 ? 'Miss' : HIT[f.i][2], 30 + (calm ? 0 : 8 * Math.max(0, 1 - p * 5)), H * 0.3); g.globalAlpha = 1; g.fillStyle = '#fff'; }
+  if (f) { const p = (now - f.at) / 450; g.globalAlpha = Math.min(1, 2.5 - 2.5 * p); g.fillStyle = f.i === 0 ? '#ffe07a' : f.i === 3 ? '#ffb3a8' : '#fff'; write(f.i === 3 ? 'Miss' : HIT[f.i][2], 30 + (calm ? 0 : 8 * Math.max(0, 1 - p * 5)), H * 0.3); if (f.i === 1 || f.i === 2) write(f.e < 0 ? 'Early' : 'Late', 18, H * 0.3 - 34); g.globalAlpha = 1; g.fillStyle = '#fff'; }
   if (G.combo > 4) write(String(G.combo), 22, H * 0.3 + 30);
 }
 

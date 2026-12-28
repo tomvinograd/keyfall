@@ -1,13 +1,14 @@
-// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | late | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
+// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | swipe | update | late | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
 const began = Date.now(), http = require('http'), fs = require('fs'), path = require('path'), only = process.argv[2], OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 if (!only) {   // four at a time: more would slow the computer down and spoil the timing checks
-  const todo = ['whole', 'swipe', 'load', 'share', 'late', 'play', 'find', 'link', 'offline'], next = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; next(); }); };
-  for (let i = 0; i < 4; i++) next(); return;
+  const todo = ['whole', 'swipe', 'load', 'share', 'late', 'play', 'find', 'link', 'offline', 'update'], more = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; more(); }); };
+  for (let i = 0; i < 4; i++) more(); return;
 }
 const { chromium, webkit } = require(process.env.PW || 'playwright-core'), SITE = path.join(__dirname, '..', 'docs');
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const serve = () => new Promise((ok) => { const s = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p.endsWith('/')) p += 'index.html'; fs.readFile(path.join(SITE, p), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[path.extname(p)] || 'text/plain' }); r.end(e ? '' : d); }); }).listen(0, () => ok({ url: `http://localhost:${s.address().port}/`, close: () => { s.closeAllConnections(); s.close(); } })); });
+let next = 0;   // > 0: the server gives a newer version of the game
+const serve = () => new Promise((ok) => { const s = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p.endsWith('/')) p += 'index.html'; fs.readFile(path.join(SITE, p), (e, d) => { if (next && /^\/(sw|app)\.js$/.test(p)) d = String(d).replace(/keyfall-\d+/, 'keyfall-' + next).replace(/VERSION = \d+/, 'VERSION = ' + next); r.writeHead(e ? 404 : 200, { 'content-type': TYPE[path.extname(p)] || 'text/plain' }); r.end(e ? '' : d); }); }).listen(0, () => ok({ url: `http://localhost:${s.address().port}/`, close: () => { s.closeAllConnections(); s.close(); } })); });
 let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
 const phone = { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const LINK = 'https://open.spotify.com/intl-he/track/4uLU6hMCjMI75M1A2tKUQC?si=abc';
@@ -58,6 +59,16 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
     r = await run([[1, 0, 1], [2.2, 1]], [[0.98, 'Start', 0.5], [1.4, 'Move', 1.5], [2.05, 'End'], [2.18, 'Start', 1.5], [2.25, 'End']]); check('moving while holding a long tile keeps it', ok(r, '11') && r.held[0] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.1, 'Move', 1.5], [2.05, 'End']]); check('a swipe onto a long tile, then holding it', ok(r, '11') && r.held[1] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.05, 'Move', 1.5], [1.1, 'End']]); check('a flick onto a long tile clicks it but does not hold it', ok(r, '11') && r.held[1] < 0.1, say(r));
+  }
+  if (only === 'update') {
+    const ver = () => $(() => document.getElementById('ver').textContent).catch(() => ''), is = async (n) => { for (let i = 0; i < 60; i++) { if ((await ver()) === 'Version ' + n) return true; await p.waitForTimeout(100); } return false; }, back = () => $(() => { document.dispatchEvent(new Event('visibilitychange')); }), offered = () => p.waitForFunction(() => !document.getElementById('update').hidden, null, { timeout: 8000 }).then(() => true, () => false);
+    await $(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(500);
+    next = 901; await back(); check('an app that stayed open updates when you come back to it', await is(901));
+    next = 902; await p.waitForTimeout(500); await p.fill('#q', 'exit'); await back(); check('while you type: a button offers the update', await offered() && await $(() => document.getElementById('q').value === 'exit') && (await ver()) === 'Version 901'); await shot('offer'); check('the button fits', await $(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.click('#update'); check('the button updates', await is(902));
+    next = 903; await p.waitForTimeout(500); await $(() => { loads.set('x', { s: { id: 'x', title: 'Song' }, pct: 5, keep: true }); loadLook(); }); await back(); await p.waitForFunction(() => newer, null, { timeout: 8000 }); await p.waitForTimeout(500);
+    check('a download is never cut off by an update', (await ver()) === 'Version 902' && await $(() => document.getElementById('update').hidden)); await $(() => { loads.delete('x'); loadLook(); }); check('after it the update is offered', await offered());
+    await p.click('#songs li button'); await ready(p); await p.click('#song .back'); check('back on the home screen it updates by itself', await is(903));
   }
   if (only === 'late') {
     await p.setInputFiles('#file', { name: 'My_tune.wav', mimeType: 'audio/wav', buffer: wav(12) }); await ready(p); await p.click('[data-l=normal]'); await p.click('#play'); await $(robot, 0.06); await end(); const s = await $(() => ({ tally: G.tally, score: G.score, n: G.notes.length, share: G.base / G.max, offer: !document.getElementById('late').hidden, text: document.getElementById('late').innerText })); await shot('late');

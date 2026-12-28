@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 11, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 12, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
@@ -172,6 +172,7 @@ async function download(s) {
   if (s.kept && at() === 'home' && ![...loads.values()].some((x) => x.keep) && document.activeElement !== $('q')) openSong(s);   // ready: straight to its Play button, unless you are busy
 }
 function loadLook() {   // every place that shows a download
+  offer();
   for (const b of document.querySelectorAll('.dl')) { const L = loads.get(b.dataset.id), kept = S.songs.some((q) => q.id === b.dataset.id && q.kept), on = L && L.keep; b.className = 'dl' + (kept ? ' done' : on ? ' on' : ''); b.textContent = on ? L.pct + '%' : ''; b.disabled = !!(kept || on); b.setAttribute('aria-label', (kept ? 'Downloaded: ' : on ? 'Downloading: ' : 'Download: ') + b.dataset.name); }
   const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length && !phoneLoad; $('loading').textContent = phoneLoad && !on.length ? phoneLoad : on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
   if (at() !== 'song' || !cur) return; const s = cur.s, L = loads.get(s.id), kept = s.kept; $('keep').textContent = kept ? 'Downloaded, works offline' : L && L.keep ? `Downloading… ${L.pct}%` : 'Download'; $('keep').disabled = !!(kept || (L && L.keep));
@@ -238,8 +239,11 @@ if (ios && !inApp) $('install').hidden = false;
 $('install').onclick = () => { if (ask) { ask.prompt(); ask = null; $('install').hidden = true; return; } $('how').querySelector('ol').replaceChildren(...['Open this page in Safari.', 'Tap the Share button.', 'Choose Add to Home Screen, then Add.'].map((t) => { const l = document.createElement('li'); l.textContent = t; return l; })); $('how').showModal(); };
 $('about').onclick = () => $('info').showModal(); $('info').querySelector('button').onclick = () => $('info').close();
 $('how').querySelector('button').onclick = () => $('how').close();
-let newer = false; const fresh = () => { if (newer && (at() === 'home' || at() === 'end')) { if (at() === 'home' && !$('q').value) location.reload(); } };
-if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js'); }
+// a new version switches by itself on a quiet home screen; when you are in the middle of something, a button offers it. Never during a download
+let newer = false; const coming = () => !!phoneLoad || [...loads.values()].some((L) => L.keep), offer = () => { $('update').hidden = !newer || coming(); };
+const fresh = () => { offer(); if (newer && at() === 'home' && !coming() && !$('q').value && $('ng').hidden) location.reload(); };
+$('update').onclick = () => location.reload();
+if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {}); }   // looks again when you come back to an app that stayed open
 songsList(); popular();
 { const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
 if (APP) APP.ready();

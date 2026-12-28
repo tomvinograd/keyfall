@@ -1,8 +1,8 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 21, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 22, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
-$('ver').textContent = 'Version ' + VERSION;
+const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
 const DEMO = { id: 'demo', title: 'First Keys', artist: 'Comes with the game' };
@@ -259,7 +259,15 @@ $('how').querySelector('button').onclick = () => $('how').close();
 let newer = false; const coming = () => !!phoneLoad || !!making.size || [...loads.values()].some((L) => L.keep), offer = () => { $('update').hidden = !newer || coming(); };
 const fresh = () => { offer(); if (newer && at() === 'home' && !coming() && !$('q').value && $('ng').hidden) location.reload(); };
 $('update').onclick = () => location.reload();
-if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {}); }   // looks again when you come back to an app that stayed open
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller; let reg = null, again = 0, tries = 0;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { about(); newer = true; fresh(); } });
+  const later = () => { clearTimeout(again); again = setTimeout(look, Math.min(600, 20 * 2 ** tries++) * 1000); };   // 20 seconds, 40, 80... up to 10 minutes
+  const watch = (w) => { if (!w || !had) return; about('getting an update…'); w.addEventListener('statechange', () => { if (w.state === 'redundant' && !newer) { about('the update did not arrive, trying again soon'); later(); } else if (w.state === 'activated') { tries = 0; about(); } }); };
+  const look = async (asked) => { if (!reg || document.hidden) return; if (reg.installing) return; if (asked) about('looking for an update…'); try { await reg.update(); if (!reg.installing && asked && !newer) about('this is the newest'); } catch { if (reg.installing) return; if (asked) about('no answer from the internet'); later(); } };
+  navigator.serviceWorker.register('sw.js').then((r) => { reg = r; watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing)); }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); }); addEventListener('online', () => look()); $('ver').onclick = () => look(true);   // also when you come back to an app that stayed open
+}
 songsList(); popular();
 { const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
 if (APP) APP.ready();

@@ -7,8 +7,8 @@ function onBeat(taps, per) { let x = 0, y = 0; for (const t of taps) { x += Math
 // per = seconds a beat from the clip, or 0 when there is no clip. Gives {per, phase}, or null = more taps are needed
 function tapFit(taps, per) {
   if (taps.length < 8) return null;
-  const w = taps.slice(-8), gaps = w.slice(1).map((t, i) => t - w[i]).sort((a, b) => a - b), gap = gaps[3];
-  if (per) for (const [k, p] of [[1, per], [2, per], [4, per], [0.5, per / 2]]) if (Math.abs(gap / (per * k) - 1) < 0.09) { const f = onBeat(w, p); if (f.r > 0.75) return { per, phase: f.phase }; }
+  const w = taps.slice(-8), gap = (w[7] - w[0]) / 7;   // over all 8 taps: close enough to tell a remix's tempo from the song's
+  if (per) for (const [k, p] of [[1, per], [2, per], [4, per], [0.5, per / 2]]) if (Math.abs(gap - per * k) < per * k * 0.02 + 0.009) { const f = onBeat(w, p); if (f.r > (k < 1 ? 0.55 : 0.75)) return { per, phase: f.phase }; }
   if (taps.length < (per ? 20 : 16)) return null;
   const v = taps.slice(-16); let p = v.slice(1).map((t, i) => t - v[i]).sort((a, b) => a - b)[7], a = v[0];   // the taps' own tempo
   for (let n = 0; n < 4; n++) { const k = v.map((t) => Math.round((t - a) / p)), mk = k.reduce((x, y) => x + y) / 16, mt = v.reduce((x, y) => x + y) / 16; let s = 0, q = 0; v.forEach((t, i) => { s += (k[i] - mk) * (t - mt); q += (k[i] - mk) ** 2; }); if (!q) return null; p = s / q; a = mt - mk * p; }

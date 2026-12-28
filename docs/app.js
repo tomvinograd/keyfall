@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 2, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 3, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
@@ -92,7 +92,8 @@ async function findTube(id, forSong) {
   if (me !== asked) return; if (clip) { delete S.pending; save(); say(box); openSong(madeOf(id, clip, v)); return; }
   const name = cleanName(v.title), who = v.author_name.replace(/\s*-\s*Topic$|VEVO$|Official$/gi, '').trim(), term = / [-–—] /.test(name) || plain(name).includes(plain(who)) ? name.replace(/ [-–—] /g, ' ') : who + ' ' + name; let list = [];
   say(box, 'Looking for the song…'); try { list = await search(term); if (!list.length && term !== name) list = await search(name); } catch (e) { if (me === asked) say(box, trouble(e)); return; }
-  if (me !== asked) return; say(box); const all = ' ' + plain(name.replace(/ [-–—] /g, ' ') + ' ' + who) + ' ', has = (t) => plain(t) && all.includes(' ' + plain(t) + ' '), sure = list.find((s) => has(s.title) && s.artist.split(/,|&/).some(has));
+  if (me !== asked) return; say(box); const all = ' ' + plain(name.replace(/ [-–—] /g, ' ') + ' ' + who) + ' ', has = (t) => plain(t) && all.includes(' ' + plain(t) + ' '), extra = (s) => s.title.replace(/[([]?(feat|ft|with)\b.*$/i, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !v.title.toLowerCase().includes(w)).length,   // words the video does not have: a remix, a live version
+    sure = list.filter((s) => has(s.title) && s.artist.split(/,|&/).some(has)).sort((a, b) => extra(a) - extra(b))[0];
   if (sure) { openSong(madeOf(id, sure, v)); return; }
   $('foundMsg').textContent = `For “${v.title}”. Choosing the right song gives the game its tempo.`; $('none').hidden = false; $('none').onclick = () => openSong(madeOf(id, null, v));
   $('hits').replaceChildren(...list.slice(0, 15).map((s) => row(s, '', () => openSong(madeOf(id, s, v))))); if (list.length) go('found'); else openSong(madeOf(id, null, v));

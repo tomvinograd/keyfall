@@ -4,6 +4,8 @@ A piano tiles game that makes its own maps: pick a song, and its notes become fa
 Play: https://tomvinograd.github.io/keyfall/
 
 - **Song name:** searches [Audius](https://audius.co), a free music site with an open API. The whole song is streamed as sound (Open Music License), and the device listens to it, so every tile sits on a real note. Songs of 1 to 8 minutes. Few famous originals are there.
+- **Styles:** the home screen lists Audius's most played songs in ten electronic styles. Newgrounds refuses requests from other programs, so its songs only work as downloaded files.
+- **Download:** keeps a song in the game (IndexedDB) for playing offline. It goes on while you browse or play, and the song opens by itself when it is done.
 - **Links:** an Audius link opens the song. A Spotify link only gives the name to search for: apps cannot read Spotify's sound.
 - **Not YouTube:** a page cannot hear a video, and YouTube does not allow hiding it. Versions 2 to 4 did it by guessing the beat, and it was not good enough.
 - **Music file:** the whole song. The file stays on the device.

@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 5, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 6, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
@@ -20,7 +20,7 @@ function go(s) { if (at() === 'home' && s !== 'home') history.pushState(1, ''); 
 const home = () => { if (history.state === 1) history.back(); else { leave(); go('home'); } };
 const paint = (s) => document.documentElement.style.setProperty('--h', s ? hueOf(s) : 200);
 const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 14 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
-function leave() { paint(); stopGame(); if (ctx) ctx.suspend(); want = null; }
+function leave() { paint(); stopGame(); if (ctx) ctx.suspend(); want = null; drop(); }
 addEventListener('popstate', () => { if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = home));
 const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
@@ -28,7 +28,8 @@ const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
 function pic(s) { const p = document.createElement(s.art ? 'img' : 'span'); p.className = 'pic'; if (s.art) { p.src = s.art; p.alt = ''; p.loading = 'lazy'; p.onerror = () => p.replaceWith(pic({ ...s, art: '', hue: hueOf(s) })); } p.style.setProperty('--h', hueOf(s)); return p; }
 function row(s, side, tap) {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), a = document.createElement('span'), e = document.createElement('em');
-  t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist; e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b); return li;
+  t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist + (s.kept ? ' · Downloaded' : ''); e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b);
+  if (s.au && side.includes(':')) { const d = document.createElement('button'); d.className = 'dl'; d.dataset.id = s.id; d.dataset.name = s.title; d.onclick = () => download(s); li.append(d); } return li;
 }
 const bestOf = (s) => ['hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
 function songsList() { $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
@@ -51,28 +52,31 @@ const tiny = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = Math.floor(y * 10 / h) * 10 + Math.floor(x * 10 / w), q = (y * w + x) * 4; n[k]++; for (let m = 0; m < 3; m++) o[k * 3 + m] += d[q + m]; }
     ok(o.map((v, k) => v / n[Math.floor(k / 3)]));
   } catch { ok(null); } }; i.src = src; });
-function trouble(e) { return !navigator.onLine ? 'You are offline. Songs from files and First Keys still work.' : e.status === 403 || e.status === 429 ? 'Too many searches in a short time. Wait a minute and try again.' : e.status ? 'The song search is not working right now. Try again in a few minutes.' : 'No answer from the internet. Check the connection and try again. Songs from files and First Keys work without it.'; }
+function trouble(e) { return !navigator.onLine ? 'You are offline. Downloaded songs, music files and First Keys still work.' : e.status === 403 || e.status === 429 ? 'Too many searches in a short time. Wait a minute and try again.' : e.status ? 'The song search is not working right now. Try again in a few minutes.' : 'No answer from the internet. Check the connection and try again. Downloaded songs, music files and First Keys work without it.'; }
 
 let asked = 0, typing = 0;
 $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(typed, 300); if (!$('q').value.trim()) typed(); };
 $('clear').onclick = () => { $('q').value = ''; typed(); $('q').focus(); };
 const isLink = (t) => /https?:|spotify:/i.test(t);
 async function typed() {
-  clearTimeout(typing); const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; say('homeMsg');
+  clearTimeout(typing); const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; $('ng').hidden = true; say('homeMsg');
   if (!text || isLink(text)) { $('listed').replaceChildren(); $('matches').hidden = true; $('mine').hidden = false; return; }
   if (text.length < 2) return; let hits;
   if (!$('listed').children.length) say('homeMsg', 'Searching…');
   try { hits = await search(text); } catch (e) { if (me === asked) { $('listed').replaceChildren(); say('homeMsg', trouble(e)); } return; }
   if (me !== asked) return; $('mine').hidden = !!hits.length; $('matches').hidden = !hits.length; $('listed').dir = /[\u0590-\u05ff]/.test(text) ? 'rtl' : 'ltr';
-  $('listed').replaceChildren(...hits.map((s) => row(s, clock(s.len), () => choose(s))));
+  $('listed').replaceChildren(...hits.map((s) => row(s, clock(s.len), () => choose(s)))); loadLook();
   say('homeMsg', hits.length ? '' : `“${text}” is not on Audius, the free music site this game plays from. If you have the song as a music file, you can open it here.`);
 }
 const choose = (s) => openSong(S.songs.find((q) => q.id === s.id) || s);
 $('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); clearTimeout(typing); const t = $('q').value.trim(); if (!t) $('q').focus(); else if (isLink(t)) link(t); else typed(); };
-let hot = null;
+const STYLES = ['Electronic', 'Dubstep', 'House', 'Drum & Bass', 'Techno', 'Trance', 'Hardstyle', 'Future Bass', 'Trap', 'Glitch Hop'], hot = {};
+if (!STYLES.includes(S.style)) S.style = STYLES[0];
+$('styles').replaceChildren(...STYLES.map((g) => { const b = document.createElement('button'); b.className = 'small'; b.textContent = g; b.onclick = () => { S.style = g; save(); popular(); }; return b; }));
 async function popular() {   // something to play before you know what to look for
-  if (hot) return; hot = []; try { hot = (await audius('tracks/trending', { time: 'allTime', limit: 40 })).filter(playable).map(song); } catch { hot = null; return; }
-  $('popular').replaceChildren(...hot.slice(0, 20).map((s) => row(s, clock(s.len), () => choose(s)))); $('popularHead').hidden = !hot.length;
+  const g = S.style; [...$('styles').children].forEach((b) => b.setAttribute('aria-pressed', b.textContent === g)); say('popularMsg', hot[g] ? '' : 'Getting the songs…'); if (!hot[g]) $('popular').replaceChildren();
+  try { hot[g] ||= (await audius('tracks/trending', { time: 'allTime', genre: g, limit: 50 })).filter(playable).map(song); } catch (e) { if (g === S.style) say('popularMsg', trouble(e)); return; }
+  if (g !== S.style) return; say('popularMsg'); $('popular').replaceChildren(...hot[g].slice(0, 30).map((s) => row(s, clock(s.len), () => choose(s)))); loadLook();
 }
 addEventListener('online', popular);
 
@@ -80,6 +84,7 @@ addEventListener('online', popular);
 async function link(text) {
   const me = ++asked, one = text.match(/https?:\/\/(?:www\.)?audius\.co\/\S+/i), sp = text.match(/(https?:\/\/\S*(?:spotify\.(?:com|link)|spoti\.fi)\/\S+|spotify:\w+:\w+)/i);
   if (one) { say('homeMsg', 'Opening the song…'); try { const r = await audius('resolve', { url: one[0].split('?')[0] }); if (me !== asked) return; if (!r.title || !r.user) say('homeMsg', 'That Audius link is not one song.'); else if (!playable(r)) say('homeMsg', 'This one cannot be played here. Songs must be free to play, and between 1 and 8 minutes long.'); else choose(song(r)); } catch (e) { if (me === asked) say('homeMsg', e.status && e.status < 500 ? 'Audius does not know this link. Copy it again, or type the song name.' : trouble(e)); } return; }
+  const ng = text.match(/https?:\/\/(?:[\w-]+\.)?newgrounds\.com\/\S*/i); if (ng) { say('homeMsg'); $('ngGo').href = ng[0]; $('ng').hidden = false; return; }   // Newgrounds lets people download, but not other sites
   if (!sp) { say('homeMsg', /youtu\.?be/i.test(text) ? 'YouTube links are not used any more. Type the song name instead.' : 'Only Audius and Spotify links work here. You can also type the song name.'); return; }
   const kind = (sp[0].match(/(track|album|playlist|artist|episode|show)[/:]/) || [])[1]; if (kind && kind !== 'track') { say('homeMsg', `That link is a Spotify ${kind}. Open one song in Spotify, then Share, Copy link.`); return; }
   say('homeMsg', 'Asking Spotify which song this is…');
@@ -88,7 +93,7 @@ async function link(text) {
 }
 
 // ---- music files
-$('pick').onclick = () => $('file').click();
+$('pick').onclick = $('ngFile').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = ''; if (!f) return;
   const s = { id: 'f' + Date.now(), title: f.name.replace(/\.\w+$/, '').replace(/_/g, ' '), artist: 'From this device', file: true };
@@ -107,30 +112,59 @@ function toMaps(x) {
 async function mono(buf, rate) {   // one channel at the rate analyze.js wants
   const o = new OfflineAudioContext(1, Math.ceil(buf.duration * rate), rate), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0).slice();
 }
-async function bytesOf(s, file, tell) {
-  if (s.file) { const b = file || (await db('readonly', (t) => t.get(s.id))); if (!b) throw new Error('gone'); return b.arrayBuffer(); }
-  const stop = new AbortController(); let calm = setTimeout(() => stop.abort(), 20000);   // gives up after 20 silent seconds, not on a slow but moving one
-  try {
-    const r = await fetch(`${AUDIUS}/tracks/${s.au}/stream?app_name=Keyfall`, { signal: stop.signal }); if (!r.ok) throw Object.assign(new Error('song ' + r.status), { status: r.status });
-    const all = +r.headers.get('content-length') || 0, parts = [], from = r.body.getReader(); let n = 0;
-    for (;;) { const { done, value } = await from.read(); if (done) break; clearTimeout(calm); calm = setTimeout(() => stop.abort(), 20000); parts.push(value); n += value.length; if (!tell(all ? Math.min(99, Math.floor(n / all * 100)) : 0)) { stop.abort(); throw new Error('left'); } }
-    return await new Blob(parts).arrayBuffer();
-  } finally { clearTimeout(calm); }
+// Getting a song from Audius. One transfer per song, shared by opening it and downloading it. A download goes on while
+// you do other things in the game; a song that was only opened stops when you leave it.
+const loads = new Map(); let got = null;   // got = the last song that arrived, so Download needs no second transfer
+function load(s) {
+  const old = loads.get(s.id); if (old) return old;
+  const L = { s, pct: 0, keep: false, stop: new AbortController() }; loads.set(s.id, L);
+  L.done = (async () => {
+    let quiet = setTimeout(() => L.stop.abort(), 20000);   // gives up after 20 silent seconds, not on a slow but moving one
+    try {
+      const r = await fetch(`${AUDIUS}/tracks/${s.au}/stream?app_name=Keyfall`, { signal: L.stop.signal }); if (!r.ok) throw Object.assign(new Error('song ' + r.status), { status: r.status });
+      const all = +r.headers.get('content-length') || 0, parts = [], from = r.body.getReader(); let n = 0;
+      for (;;) { const { done, value } = await from.read(); if (done) break; clearTimeout(quiet); quiet = setTimeout(() => L.stop.abort(), 20000); parts.push(value); n += value.length; const p = all ? Math.min(99, Math.floor(n / all * 100)) : 0; if (p !== L.pct) { L.pct = p; loadLook(); } }
+      if (all && n < all) throw new Error('cut off'); return (got = { id: s.id, blob: new Blob(parts) }).blob;
+    } finally { clearTimeout(quiet); if (loads.get(s.id) === L && !L.keep) loads.delete(s.id); }
+  })(); L.done.catch(() => {}); return L;
 }
+const drop = (but) => { for (const [id, L] of loads) if (!L.keep && id !== but) { loads.delete(id); L.stop.abort(); } };
+async function bytesOf(s, file) {
+  if (s.file) { const b = file || (await db('readonly', (t) => t.get(s.id))); if (!b) throw new Error('gone'); return b.arrayBuffer(); }
+  if (s.kept) { const b = await db('readonly', (t) => t.get(s.id)).catch(() => null); if (b) return b.arrayBuffer(); delete s.kept; save(); }   // the browser may have cleared it: get it again
+  return (await (got && got.id === s.id ? got.blob : load(s).done)).arrayBuffer();
+}
+async function download(s) {
+  s = S.songs.find((q) => q.id === s.id) || s; if (s.kept || (loads.get(s.id) || {}).keep) return;
+  let L = loads.get(s.id); if (!L && got && got.id === s.id) { L = { s, pct: 99, done: Promise.resolve(got.blob), stop: new AbortController() }; loads.set(s.id, L); } L = L || load(s); L.keep = true; loadLook(); say('homeMsg');
+  try {
+    const b = await L.done; try { await db('readwrite', (t) => t.put(b, s.id)); } catch { throw new Error('room'); }
+    s.kept = true; if (!S.songs.some((q) => q.id === s.id)) S.songs.unshift(s); save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch (e) { const why = `“${s.title}” did not download. ` + (e.message === 'room' ? 'There is not enough room on this device.' : trouble(e)); say('homeMsg', why); if (at() === 'song' && cur.s.id === s.id) say('songMsg', why); }
+  if (loads.get(s.id) === L) loads.delete(s.id); loadLook(); if (at() === 'home') songsList();
+  if (s.kept && at() === 'home' && ![...loads.values()].some((x) => x.keep) && document.activeElement !== $('q')) openSong(s);   // ready: straight to its Play button, unless you are busy
+}
+function loadLook() {   // every place that shows a download
+  for (const b of document.querySelectorAll('.dl')) { const L = loads.get(b.dataset.id), kept = S.songs.some((q) => q.id === b.dataset.id && q.kept), on = L && L.keep; b.className = 'dl' + (kept ? ' done' : on ? ' on' : ''); b.textContent = on ? L.pct + '%' : ''; b.disabled = !!(kept || on); b.setAttribute('aria-label', (kept ? 'Downloaded: ' : on ? 'Downloading: ' : 'Download: ') + b.dataset.name); }
+  const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length; $('loading').textContent = on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
+  if (at() !== 'song' || !cur) return; const s = cur.s, L = loads.get(s.id), kept = s.kept; $('keep').textContent = kept ? 'Downloaded, works offline' : L && L.keep ? `Downloading… ${L.pct}%` : 'Download'; $('keep').disabled = !!(kept || (L && L.keep));
+  if (L && !cur.maps && /^Getting the song/.test($('songMsg').textContent)) say('songMsg', `Getting the song… ${L.pct}%`);
+}
+$('keep').onclick = () => download(cur.s);
 function head(s) {
   $('title').textContent = s.title; $('artist').textContent = s.artist; $('title').dir = $('artist').dir = 'auto'; $('art').replaceChildren(pic(s)); paint(s);
   $('glow').hidden = !s.art; $('glow').onerror = () => ($('glow').hidden = true); if (s.art) $('glow').src = s.art; $('page').hidden = !s.page; if (s.page) $('page').href = s.page;
-  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = true; levels(); timing();
+  $('forget').hidden = s.id === 'demo' || !S.songs.some((q) => q.id === s.id); $('play').disabled = true; $('keep').hidden = !s.au; loadLook(); levels(); timing();
 }
 async function openSong(s, file) {
-  const me = (want = Symbol()); cur = { s }; $('q').value = ''; typed(); go('song'); head(s);
+  const me = (want = Symbol()); drop(s.id); cur = { s }; $('q').value = ''; typed(); go('song'); head(s);
   if (s.hue === undefined && s.art) tiny(s.art).then((d) => { if (!d) return; let best = 0; for (let i = 0; i < 300; i += 3) { const [r, g, b] = d.slice(i, i + 3), hi = Math.max(r, g, b), c = hi - Math.min(r, g, b); if (c > best) { best = c; s.hue = Math.round(60 * (hi === r ? (g - b) / c : hi === g ? 2 + (b - r) / c : 4 + (r - g) / c) + 360) % 360; } } if (best < 24) s.hue = 205; save(); if (cur && cur.s === s && at() !== 'home') paint(s); });
   try {
     let buf; const c = sound();
     say('songMsg', s.id === 'demo' ? 'Getting the tune ready…' : s.file ? 'Opening the file…' : 'Getting the song…');
     if (s.id === 'demo') { await new Promise((z) => setTimeout(z, 30)); const d = demoTune(); buf = c.createBuffer(1, d.x.length, d.rate); buf.copyToChannel(d.x, 0); }
     else {
-      const b = await bytesOf(s, file, (p) => { if (want !== me) return false; if (p) say('songMsg', `Getting the song… ${p}%`); return true; }); if (want !== me) return;
+      const b = await bytesOf(s, file); if (want !== me) return;
       try { buf = await c.decodeAudioData(b); } catch { throw new Error('format'); }
       if (buf.duration > 15 * 60) throw new Error('long');
     }
@@ -143,14 +177,14 @@ async function openSong(s, file) {
     S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo';
   } catch (e) {
     if (want !== me) return; console.warn(e);
-    say('songMsg', { format: 'This file cannot be played here. Try an MP3 or M4A file.', long: 'This file is over 15 minutes long. Pick a shorter one.', left: '', quiet: 'No clear notes were heard in this one. Try another song.', gone: 'The file is no longer on this device. Open it again.' }[e.message] || trouble(e));
+    say('songMsg', { format: 'This file cannot be played here. Try an MP3 or M4A file.', long: 'This file is over 15 minutes long. Pick a shorter one.', quiet: 'No clear notes were heard in this one. Try another song.', gone: 'The file is no longer on this device. Open it again.' }[e.message] || trouble(e));
   }
 }
 function levels() { document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = S.level = l; save(); levels(); }; }); }
 const timing = () => ($('off').textContent = (S.offset > 0 ? '+' : '') + S.offset + ' ms');
 const nudge = (d) => { S.offset = Math.max(-400, Math.min(400, S.offset + d)); save(); timing(); };
 $('offLess').onclick = () => nudge(-10); $('offMore').onclick = () => nudge(10);
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); if (s.file) await db('readwrite', (t) => t.delete(s.id)).catch(() => {}); home(); };
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (s.file || s.au) await db('readwrite', (t) => t.delete(s.id)).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }

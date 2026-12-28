@@ -26,8 +26,10 @@
     <div class="row"><div class="field"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Song or singer"><button type="button" id="clear" aria-label="Clear" hidden>×</button></div><button class="main">Search</button></div>
   </form>
   <p id="homeMsg" class="msg" role="status" hidden></p>
+  <p id="loading" class="msg" role="status" hidden></p>
+  <div id="ng" hidden><p>Newgrounds does not let other sites play its songs, but you can download this one there and play it here.</p><a id="ngGo" class="btn" target="_blank" rel="noopener">1. Download on Newgrounds</a><button id="ngFile">2. Open the downloaded file</button></div>
   <section id="matches" hidden><ul id="listed" class="hits"></ul></section>
-  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button><h2 id="popularHead" hidden>Popular on Audius</h2><ul id="popular" class="hits"></ul></section>
+  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button><h2 id="popularHead">Popular on Audius</h2><div id="styles" role="group" aria-label="Music style"></div><p id="popularMsg" class="msg" role="status" hidden></p><ul id="popular" class="hits"></ul></section>
   <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
   <footer><button id="about" class="link">About and privacy</button><span id="ver"></span></footer>
 </main>
@@ -40,6 +42,7 @@
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button>
   </div>
   <button id="play" class="main big" disabled>Play</button>
+  <button id="keep" hidden>Download</button>
   <details id="timing"><summary>Sound and tiles not together?</summary><div class="timing"><span>Tile timing <b id="off"></b></span><button id="offLess" class="small" aria-label="Tiles earlier">−</button><button id="offMore" class="small" aria-label="Tiles later">+</button></div><p class="dim">With Bluetooth headphones the sound comes late: press +.</p></details>
   <a id="page" target="_blank" rel="noopener" hidden>This song on Audius</a>
 </main>
@@ -63,7 +66,7 @@
 </main>
 <dialog id="how"><h2>Install Keyfall</h2><ol></ol><button class="main big">OK</button></dialog>
 <dialog id="info"><h2>About and privacy</h2>
-  <p>Your songs, scores and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
+  <p>Your songs, scores, downloads and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
   <p>Songs come from <a href="https://audius.co" target="_blank" rel="noopener">Audius</a>, a free music site where artists upload their own work, under its <a href="https://openaudiofoundation.org/open-music-license.pdf" target="_blank" rel="noopener">Open Music License</a>. All rights stay with the artists.</p>
   <p>Searches go to Audius, and Spotify links are looked up at Spotify.</p>
   <button class="main big">OK</button></dialog>

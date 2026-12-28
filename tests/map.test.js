@@ -25,6 +25,7 @@ check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].
   }
 }
 if (only === 'odd') {
+  { const d = demoTune(), x = new Float32Array(120 * d.rate); x.set(d.x); const L = listen(x), end = d.x.length / d.rate; check('a long silence at the end has no notes in it', L.ons.length > 100 && L.ons.every((o) => o.t < end + 0.1), L.ons.length + ' notes'); }
   const organ = new Float32Array(22050 * 24); for (let n = 0; n < 24; n++) for (let i = 0; i < 21600; i++) { const s = i / 22050, f = [220, 330, 262, 392][n % 4]; organ[n * 22050 + i] = (Math.sin(6.2832 * f * s) + 0.5 * Math.sin(12.566 * f * s)) * 0.3 * Math.min(1, s * 200, (21600 - i) / 300); }
   for (const lv in LEVELS) { const m = makeMap(listen(organ), lv), l = m.filter((n) => n.len); check(`  ${lv}: sounds that last become long tiles`, l.length >= 2 && alone(m, 0.12), `${l.length} of ${m.length}`); }
 }

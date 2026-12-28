@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: https:; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https://open.spotify.com; img-src 'self' data:; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0d16">
@@ -25,20 +25,17 @@
   <div id="coming" hidden><p role="status"></p><progress max="1" value="0" aria-label="Update"></progress></div>
   <button id="update" hidden>A new version is ready. Tap to update</button>
   <form id="find">
-    <label for="q">Find a song</label>
-    <div class="row"><div class="field"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Song, singer or link"><button type="button" id="clear" aria-label="Clear" hidden>×</button></div><button class="main">Search</button></div>
+    <label for="q">Find a song on Newgrounds</label>
+    <div class="row"><div class="field"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Name, number or link"><button type="button" id="clear" aria-label="Clear" hidden>×</button></div><button class="main">Search</button></div>
   </form>
   <p id="homeMsg" class="msg" role="status" hidden></p>
   <div id="loading" class="msg" hidden><p role="status"></p><button class="small">Cancel</button></div>
   <div id="ng" hidden><p>Download the song on Newgrounds, then play it here.</p><a id="ngGo" class="btn" target="_blank" rel="noopener">1. Download on Newgrounds</a><button id="ngFile">2. Open the downloaded file</button><p id="ngShare" class="dim" hidden>With Keyfall installed you can also tap Share on the downloaded file and pick Keyfall.</p></div>
-  <a id="ngFind" class="btn" target="_blank" rel="noopener" hidden></a>
-  <section id="matches" hidden><ul id="listed" class="hits"></ul></section>
-  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button><h2 id="popularHead">Popular on Audius</h2><div id="styles" role="group" aria-label="Music style"></div><p id="popularMsg" class="msg" role="status" hidden></p><ul id="popular" class="hits"></ul></section>
+  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button></section>
   <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
   <footer><button id="about" class="link">About and privacy</button><button id="ver" class="link"></button></footer>
 </main>
 <main id="song">
-  <img id="glow" alt="" aria-hidden="true">
   <header><button class="back small">Back</button><button id="forget" class="small">Remove</button></header>
   <div class="card"><div id="art"></div><h1 id="title"></h1><p id="artist"></p></div>
   <p id="songMsg" class="msg" role="status" hidden></p>
@@ -46,10 +43,9 @@
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button><button role="radio" data-l="extreme"><b>Extreme</b><span></span></button><button role="radio" data-l="mine" hidden><b>My map</b><span></span></button>
   </div>
   <button id="play" class="main big" disabled>Play</button>
-  <div id="more"><button id="keep" hidden>Download</button><button id="toEdit" disabled>Make my own map</button></div>
+  <div id="more"><button id="toEdit" disabled>Make my own map</button></div>
   <div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div>
   <p class="dim">Tiles come after the sound? Tap Earlier.</p>
-  <a id="page" target="_blank" rel="noopener" hidden>This song on Audius</a>
 </main>
 <main id="game">
   <div id="field">
@@ -80,8 +76,7 @@
 <dialog id="how"><h2>Install Keyfall</h2><ol></ol><button class="main big">OK</button></dialog>
 <dialog id="info"><h2>About and privacy</h2>
   <p>Your songs, maps, scores, downloads and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
-  <p>Songs come from <a href="https://audius.co" target="_blank" rel="noopener">Audius</a>, a free music site where artists upload their own work, under its <a href="https://openaudiofoundation.org/open-music-license.pdf" target="_blank" rel="noopener">Open Music License</a>. All rights stay with the artists.</p>
-  <p>Searches go to Audius, and Spotify links are looked up at Spotify.</p>
+  <p>Searches open on Newgrounds, and Spotify links are looked up at Spotify.</p>
   <button class="main big">OK</button></dialog>
 <script src="demo.js"></script>
 <script src="game.js"></script>

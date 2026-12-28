@@ -1,4 +1,4 @@
-// What a game looks like: a dark stage that the song lights. Its cover and colour are the room, its sound moves the line,
+// What a game looks like: a dark stage that the song lights. Its colour is the room, its sound moves the line,
 // and every tile is glass with a light inside. The light is the place for a Perfect, and it fits the slot on the line.
 'use strict';
 const FACE = 'Unbounded, Rubik, system-ui, sans-serif', PAD = 22, CAP = 96, LANE = [-22, -7, 8, 23];   // each column is a little warmer than the one before
@@ -55,11 +55,10 @@ function room(h) {
   h = dusk(h);
   return plate(W, H, (g) => {
     const b = g.createLinearGradient(0, 0, 0, H); b.addColorStop(0, hsl(h - 14, 52, 7)); b.addColorStop(0.6, hsl(h + 6, 56, 13)); b.addColorStop(1, hsl(h + 26, 62, 17)); g.fillStyle = b; g.fillRect(0, 0, W, H);
-    if (G.cover) { const s = Math.max(W, H) * 1.05; g.globalAlpha = 0.5; g.imageSmoothingQuality = 'high'; g.drawImage(G.cover, (W - s) / 2, (H - s) / 2, s, s); g.globalAlpha = 1; const k = g.createLinearGradient(0, 0, 0, H); k.addColorStop(0, hsl(h - 14, 52, 6, 0.8)); k.addColorStop(0.5, hsl(h, 55, 9, 0.52)); k.addColorStop(1, hsl(h + 26, 60, 12, 0.62)); g.fillStyle = k; g.fillRect(0, 0, W, H); }
   }, SMALL);
 }
 function* painting(h, key) {   // one picture at a time
-  const A = { key, cover: G.cover, h, sky: room(h), glass: [], lit: [], tail: [], held: [], arrow: { 1: [], [-1]: [] }, dot: [], dust: [dotPlate(h, 5), dotPlate(h + 10, 9)] }; yield;
+  const A = { key, h, sky: room(h), glass: [], lit: [], tail: [], held: [], arrow: { 1: [], [-1]: [] }, dot: [], dust: [dotPlate(h, 5), dotPlate(h + 10, 9)] }; yield;
   for (const x of LANE) { A.glass.push(tilePlate(h + x, 'glass')); yield; A.lit.push(tilePlate(h + x, 'lit')); yield; A.tail.push(ribbonPlate(h + x)); A.held.push(ribbonPlate(h + x, true)); A.dot.push(dotPlate(h + x)); const c = A.dot.length - 1; if (c < 3) A.arrow[1][c] = arrowPlate(h + x, 1); if (c) A.arrow[-1][c] = arrowPlate(h + x, -1); yield; }
   A.gone = tilePlate(h, 'gone'); A.gold = dotPlate(46);
   A.top = plate(W, CAP, (g) => { g.drawImage(A.sky, 0, 0, W, H); g.globalCompositeOperation = 'destination-in'; const m = g.createLinearGradient(0, 0, 0, CAP); m.addColorStop(0.62, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, W, CAP); });   // tiles come out from under the score
@@ -67,15 +66,13 @@ function* painting(h, key) {   // one picture at a time
   return A;
 }
 let next = null;
-function pictures(h) {   // a new size: all at once. A new colour or cover: one picture in each frame, and the old ones until all are ready
-  h = Math.round(h / 3) * 3; const size = [W, H, tileH().toFixed(1), band().toFixed(1)].join(), key = size + '/' + h; if (art && art.key === key && art.cover === G.cover) return art;
+function pictures(h) {   // a new size: all at once. A new colour: one picture in each frame, and the old ones until all are ready
+  h = Math.round(h / 3) * 3; const size = [W, H, tileH().toFixed(1), band().toFixed(1)].join(), key = size + '/' + h; if (art && art.key === key) return art;
   if (!art || !G.run || !art.key.startsWith(size + '/')) { const p = painting(h, key); let r; while (!(r = p.next()).done); next = null; return (art = r.value); }
-  if (!next || next.key !== key || next.cover !== G.cover) next = { key, cover: G.cover, p: painting(h, key) }; const r = next.p.next(); if (r.done) { art = r.value; next = null; } return art;
+  if (!next || next.key !== key) next = { key, p: painting(h, key) }; const r = next.p.next(); if (r.done) { art = r.value; next = null; } return art;
 }
-function dress(url) {   // the song's cover becomes the room: made very small and then large again, so it is only light and colour
-  G.cover = null; for (const k in SAID) SAID[k](); ['25', '50', '100'].forEach(number); ['in a row', 'Double points', 'Every tile!'].forEach(praise);   // the words are drawn before the song starts
-  if (!url) return; const me = G.mine, i = new Image(); i.crossOrigin = 'anonymous';
-  i.onload = () => { if (G.mine !== me) return; let c = i; for (const s of [96, 24, 8, 16, 32, 64]) { const from = c; c = plate(s, s, (g) => { g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, s, s); }, 1); } G.cover = c; }; i.src = url;
+function dress() {
+  for (const k in SAID) SAID[k](); ['25', '50', '100'].forEach(number); ['in a row', 'Double points', 'Every tile!'].forEach(praise);   // the words are drawn before the song starts
 }
 
 // ---- the sound right now: its low notes, straight from the song, at the moment the player hears

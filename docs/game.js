@@ -46,8 +46,8 @@ function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0) + (n.path ? n.path.length * TURN : 0) + (n.flick ? FLICK : 0), 0);
 }
 
-async function startGame({ buffer, notes, level, offset, hue, art, onEnd, from = 0 }) {   // from = a try-out in the middle of the song
-  const c = sound(); stopGame(); const mine = reset({ level, offset, hue, onEnd, dur: buffer.duration, wave: buffer.getChannelData(0), rate: buffer.sampleRate || 22050 }, notes); dress(art);
+async function startGame({ buffer, notes, level, offset, hue, onEnd, from = 0 }) {   // from = a try-out in the middle of the song
+  const c = sound(); stopGame(); const mine = reset({ level, offset, hue, onEnd, dur: buffer.duration, wave: buffer.getChannelData(0), rate: buffer.sampleRate || 22050 }, notes); dress();
   await c.resume(); if (G.mine !== mine) return;
   G.src = c.createBufferSource(); G.src.buffer = buffer; G.src.connect(c.destination);
   const when = c.currentTime + Math.max(1.2, 2.4 - (notes[0] ? notes[0].t - from : 0)); G.start = when - from; G.src.start(when, from); go2();

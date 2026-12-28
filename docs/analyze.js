@@ -61,7 +61,7 @@ function listen(x) {   // x = one channel at RATE
   const mean = movingMean(flux, 30), env = new Float32Array(n);
   for (let k = 0; k < n; k++) env[k] = Math.max(0, flux[k] - mean[k]);
   const near = movingMean(env.map((v) => v * v), 400); let all = 0; for (const v of near) all += v; all = Math.sqrt(all / n) || 1;
-  for (let k = 0; k < n; k++) env[k] /= 0.6 * Math.max(Math.sqrt(near[k]), all * 0.25) + 0.4 * all;
+  for (let k = 0; k < n; k++) env[k] /= 0.6 * Math.max(Math.sqrt(Math.max(0, near[k])), all * 0.25) + 0.4 * all;
 
   const at = (k) => (k * HOP + N / 2) / RATE + 0.004, ons = [];   // 0.004: measured on tunes with known times
   for (let k = 3; k < n - 3; k++) {

@@ -1,5 +1,6 @@
 // The map editor: the song as a long sheet with four columns. Tap = a tile; it snaps to the beat. Kept in IndexedDB as 'mine:' + song.
 'use strict';
+const clock = (sec) => Math.floor(sec / 60) + ':' + String(Math.round(sec) % 60).padStart(2, '0');
 const NEAR = 0.16;   // seconds: two tiles in one column are never closer, or one finger could not play them
 const E = { notes: [], back: [], fwd: [], beats: [], sel: null, pos: 0, dur: 0, v: 200, div: 2, mode: '', fly: 0, wait: 0 };   // mode: '' | 'play' | 'rec'
 const paper = $('paper'), hushed = () => { clearTimeout(E.tell); E.tell = 0; };
@@ -105,7 +106,7 @@ function settle(take) {
 
 // ---- trying it, from here
 $('try').onclick = () => { halt(); if (!E.notes.some((n) => n.t >= E.pos - 0.05)) { tell(E.notes.length ? 'There are no tiles after this point.' : 'Add some tiles first.'); return; } keepMap(); trial = E.pos; tryOut(); };
-function tryOut() { go('game'); startGame({ hue: hueOf(E.me.s), art: E.me.s.art, buffer: E.me.buf, notes: E.notes.filter((n) => n.t >= trial - 0.05), from: trial, level: 'mine', offset: S.offset / 1000, onEnd: (r) => { tried(); tell(`You hit ${r.tally[0] + r.tally[1] + r.tally[2]} of ${r.tally[0] + r.tally[1] + r.tally[2] + r.tally[3]} tiles.`); } }).catch(() => { tried(); tell('The sound could not start. Tap Try it again.'); }); }
+function tryOut() { go('game'); startGame({ hue: hueOf(E.me.s), buffer: E.me.buf, notes: E.notes.filter((n) => n.t >= trial - 0.05), from: trial, level: 'mine', offset: S.offset / 1000, onEnd: (r) => { tried(); tell(`You hit ${r.tally[0] + r.tally[1] + r.tally[2]} of ${r.tally[0] + r.tally[1] + r.tally[2] + r.tally[3]} tiles.`); } }).catch(() => { tried(); tell('The sound could not start. Tap Try it again.'); }); }
 function tried() { stopGame(); trial = null; go('edit'); look(); }
 
 // ---- what the screen says

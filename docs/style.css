@@ -63,7 +63,7 @@ img.pic { background: var(--card); }
 #score { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; } #got { display: flex; gap: 3px; justify-content: flex-end; } #got i { width: 22px; height: 22px; }
 #pause { pointer-events: auto; width: 48px; padding: 0; background: rgb(0 0 0 / .35); display: flex; gap: 5px; align-items: center; justify-content: center; } #pause i { width: 5px; height: 17px; border-radius: 2px; background: #fff; }
 #bar { position: absolute; z-index: 1; top: 0; left: 0; width: 100%; height: 4px; appearance: none; border: 0; background: rgb(0 0 0 / .3); } #bar::-webkit-progress-bar { background: none; } #bar::-webkit-progress-value { background: #fff; } #bar::-moz-progress-bar { background: #fff; }
-#hint { position: absolute; z-index: 1; left: 24px; right: 24px; top: 36%; text-align: center; padding: 14px; background: #fff; color: #10202c; border-radius: 16px; font-weight: 600; pointer-events: none; }
+#hint { position: absolute; z-index: 1; left: 24px; right: 24px; top: 68%; text-align: center; padding: 14px; background: #fff; color: #10202c; border-radius: 16px; font-weight: 600; pointer-events: none; }
 #count { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font-size: 130px; font-weight: 800; pointer-events: none; text-shadow: 0 4px 24px rgb(0 0 0 / .5); }
 #paused { position: absolute; inset: 0; z-index: 3; background: hsl(var(--h) 45% 9% / .92); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; } #paused button { max-width: 320px; } #paused h2 { font-size: 30px; font-weight: 700; margin-bottom: 8px; }
 

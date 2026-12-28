@@ -13,7 +13,7 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Music file:** the whole song. The file stays on the device.
 - **Share menu (Android, installed):** a music file or a link shared to Keyfall opens in it. `sw.js` receives it.
 - **Swipe:** a finger that slides into another column clicks the next tile there too. One finger can go on from tile to tile without lifting.
-- **Long tiles:** where a sound lasts and no other clear note starts. On Easy and Normal even a faint note ends them.
+- **Long tiles:** where a note of the tune is held. Its overtones are followed, so drums over it do not end it; the next note of the tune does. Drum hits during a long tile get no tile.
 - **Score:** 100, 70 or 40 a tile (within 45, 90 or 140 ms), up to double for tiles in a row, and up to 50 for holding a long tile.
 
 `docs/` is the site: `analyze.js` turns sound into tiles, `game.js` plays them, `app.js` finds and keeps songs, `demo.js` is the built-in tune. The font is Rubik (SIL Open Font License).

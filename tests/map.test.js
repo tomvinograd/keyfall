@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const { listen, makeMap, LEVELS, SAME } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 const alone = (m, rest) => m.every((h) => !h.len || m.every((n) => n === h || n.t + n.len < h.t || n.t > h.t + h.len + rest));
 let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
 for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
@@ -31,5 +31,12 @@ if (only === 'odd') {   // a long sound with a softer short note in the middle o
 }
 if (only === 'odd') for (const [t, x] of [['silence', new Float32Array(22050 * 10)], ['empty', new Float32Array(10)], ['a steady hum', Float32Array.from({ length: 22050 * 12 }, (_, i) => Math.sin(i / 20) * 0.3)]]) {
   const L = listen(x); check(t + ' does not break it', Object.keys(LEVELS).every((l) => Array.isArray(makeMap(L, l))));
+}
+if (only === 'held') for (const [bpm, duck] of [[150, 0.6], [128, 0.3]]) {   // held notes under drums
+  const d = require('./heldtune.js')(bpm, duck), L = listen(d.x);
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), long = m.filter((n) => n.len), part = (t) => d.parts.find((p) => t >= p.a - 0.05 && t < p.z - 0.05)?.name || '', real = d.longs.filter((q) => q.len > 0.6), got = real.filter((q) => long.some((n) => Math.abs(n.t - q.t) < 0.05 && n.len > q.len - 0.35 && n.len < q.len + 0.05)), wrong = long.filter((n) => /short|drums|repeated/.test(part(n.t)));
+    check(`  ${bpm} ${lv}: held notes become long tiles, also under drums`, got.length >= real.length * 0.7, `${got.length} of ${real.length}`); check(`  ${bpm} ${lv}: short notes, drums and repeated notes do not`, !wrong.length, wrong.map((n) => part(n.t) + ' ' + n.len.toFixed(2)).join(', '));
+  }
 }
 process.exit(bad ? 1 : 0);

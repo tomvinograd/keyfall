@@ -1,7 +1,7 @@
 // Playing a map: the clock, the falling tiles, the taps and the score.
 'use strict';
-const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, KEYS = 'dfjk';
-const FALL = { easy: 1.7, normal: 1.4, hard: 1.25, extreme: 1.15 };
+const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.6, HOLD = 50, KEYS = 'dfjk';
+const FALL = { easy: 1.5, normal: 1.25, hard: 1.1, extreme: 1 };   // seconds from the top to the line
 let ctx = null;   // the sound; made on the first tap
 function sound() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }

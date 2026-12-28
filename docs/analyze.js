@@ -1,7 +1,7 @@
 // Turns the sound of a song into tiles. Runs in a worker (app.js) and in node (tests/map.test.js).
 // listen(): hears the note starts, the tempo and the beats.  makeMap(): picks which of them become tiles.
 'use strict';
-const RATE = 22050, N = 1024, HOP = 220, FRAME = HOP / RATE, BANDS = 36;
+const RATE = 22050, N = 1024, HOP = 220, FRAME = HOP / RATE, BANDS = 36, M = 2048, STEP = 880, TOP = 372;   // M, STEP, TOP: the slower, finer look of lasting(), up to 4000 Hz
 
 function fft(re, im) {   // in place, length = power of 2
   const n = re.length;
@@ -10,7 +10,7 @@ function fft(re, im) {   // in place, length = power of 2
     if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
   }
   for (let len = 2; len <= n; len <<= 1) {
-    const h = len >> 1, st = n / len;
+    const h = len >> 1, st = M / len;
     for (let k = 0; k < h; k++) {
       const c = COS[k * st], s = SIN[k * st];
       for (let i = k; i < n; i += len) {
@@ -20,8 +20,9 @@ function fft(re, im) {   // in place, length = power of 2
     }
   }
 }
-const COS = new Float32Array(N / 2), SIN = new Float32Array(N / 2), WIN = new Float32Array(N);
-for (let i = 0; i < N / 2; i++) { COS[i] = Math.cos(2 * Math.PI * i / N); SIN[i] = -Math.sin(2 * Math.PI * i / N); }
+const COS = new Float32Array(M / 2), SIN = new Float32Array(M / 2), WIN = new Float32Array(N), WIDE = new Float32Array(M);
+for (let i = 0; i < M / 2; i++) { COS[i] = Math.cos(2 * Math.PI * i / M); SIN[i] = -Math.sin(2 * Math.PI * i / M); }
+for (let i = 0; i < M; i++) WIDE[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / M);
 for (let i = 0; i < N; i++) WIN[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -40,7 +41,7 @@ function listen(x) {   // x = one channel at RATE
   const n = Math.max(0, Math.floor((x.length - N) / HOP) + 1), dur = x.length / RATE;
   if (peak < 1e-4 || n < 200) return { dur, bpm: 0, beats: [], ons: [], loud: [], sub: 4 };
   const edge = []; for (let b = 0; b <= BANDS; b++) edge.push(60 * Math.pow(9500 / 60, b / BANDS) * N / RATE);
-  const flux = new Float32Array(n), pitch = new Float32Array(n), loud = new Float32Array(n);
+  const flux = new Float32Array(n), pitch = new Float32Array(n), loud = new Float32Array(n), band = new Float32Array(n * BANDS);
   const re = new Float32Array(N), im = new Float32Array(N), hist = [0, 1, 2].map(() => new Float32Array(BANDS));
   for (let k = 0; k < n; k++) {
     for (let i = 0; i < N; i++) { re[i] = x[k * HOP + i] / peak * WIN[i]; im[i] = 0; }
@@ -49,7 +50,7 @@ function listen(x) {   // x = one channel at RATE
     for (let b = 0; b < BANDS; b++) {
       const a = Math.floor(edge[b]), z = Math.max(a + 1, Math.floor(edge[b + 1])); let s = 0;
       for (let i = a; i < z; i++) s += re[i] * re[i] + im[i] * im[i];
-      e += s; const v = Math.log1p(20 * Math.sqrt(s / (z - a))), d = k > 1 ? v - old[b] : 0; now[b] = v;
+      e += s; band[k * BANDS + b] = Math.sqrt(s); const v = Math.log1p(20 * Math.sqrt(s / (z - a))), d = k > 1 ? v - old[b] : 0; now[b] = v;
       if (d > 0) { f += d; p += d * b; }
     }
     flux[k] = f; pitch[k] = f > 0 ? p / f / BANDS : 0; loud[k] = Math.sqrt(e);
@@ -93,18 +94,55 @@ function listen(x) {   // x = one channel at RATE
   // does the song divide a beat in 4, or in 3 (shuffle, 6/8)?
   const pow = (parts) => { let s = 0, c = 0; for (let i = 0; i + 1 < bk.length; i++) for (const p of parts) { const k = Math.round(bk[i] + (bk[i + 1] - bk[i]) * p); s += Math.max(soft[k] || 0, soft[k - 1] || 0, soft[k + 1] || 0); c++; } return s / (c || 1); };
   const sub = pow([1 / 3, 2 / 3]) > 1.25 * Math.max(pow([1 / 2]), pow([1 / 4, 3 / 4])) ? 3 : 4;
+  lasting(x, peak, ons, band, edge);
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub };
+}
+
+// How long does the tone that starts at each note go on (o.last, in seconds; 0 = a drum, or nothing new)? The tone is followed by its own
+// overtones, so drums over it do not end it. The next note of the tune does, and so does the same note played again.
+function lasting(x, peak, ons, band, edge) {
+  const n = Math.max(0, Math.floor((x.length - M) / STEP) + 1), m = new Float32Array(n * TOP), re = new Float32Array(M), im = new Float32Array(M);
+  for (let k = 0; k < n; k += 2) {   // two moments in one transform
+    const two = k + 1 < n; for (let i = 0; i < M; i++) { re[i] = x[k * STEP + i] / peak * WIDE[i]; im[i] = two ? x[(k + 1) * STEP + i] / peak * WIDE[i] : 0; } fft(re, im);
+    for (let b = 1; b < TOP; b++) { const a = re[b], c = im[b], d = re[M - b], e = im[M - b]; m[k * TOP + b] = Math.sqrt((a + d) ** 2 + (c - e) ** 2) / 2; if (two) m[(k + 1) * TOP + b] = Math.sqrt((c + e) ** 2 + (d - a) ** 2) / 2; }
+  }
+  const wide = (b) => 1 + Math.round(b * 0.012), near = (k, b) => { let v = 0; for (let i = Math.max(1, b - wide(b)); i <= Math.min(TOP - 1, b + wide(b)); i++) v = Math.max(v, m[k * TOP + i]); return v; };
+  const around = (k, b) => { const r = 8 + Math.round(b * 0.06), a = Math.max(4, b - r), z = Math.min(TOP - 1, b + r); let s = 0; for (let i = a; i <= z; i++) s += m[k * TOP + i]; return s / (z - a + 1); };
+  const sum = (P) => P.reduce((s, q) => s + q.w, 0), slot = (b) => { let i = 0; while (i < BANDS - 1 && edge[i + 1] * M / N <= b) i++; return i; };
+  const info = ons.map((o) => {   // the overtones that are new at this note, strongest first
+    const k = Math.ceil((o.t + 0.012) * RATE / STEP), before = Math.max(0, Math.floor((o.t * RATE - M + 300) / STEP)), pk = []; if (k + 1 >= n) return { P: [], w: 0, all: 0, k: n - 1, before };
+    for (let b = 14; b < TOP - 3; b++) {
+      const at = (i) => (m[k * TOP + i] + m[(k + 1) * TOP + i]) / 2, v = at(b); if (v < 1e-3 || at(b - 1) > v || at(b + 1) > v || at(b - 2) > v || at(b + 2) > v) continue;
+      if (v >= 3 * around(k, b) || v >= 3 * around(k + 1, b)) pk.push({ b, v, w: v * Math.sqrt(b), fresh: v > 1.6 * near(before, b) });
+    }
+    const best = pk.sort((a, b) => b.w - a.w).slice(0, 8), P = best.filter((q) => q.fresh); return { P, w: sum(P), all: sum(best), k, before };
+  });
+  ons.forEach((o, i) => {
+    const I = info[i]; o.last = 0; if (!I.P.length || I.w < 0.4 * I.all) return;
+    let end = I.k, miss = 0;
+    for (let k = I.k; k < Math.min(n, I.k + 75); k++) { let v = 0; for (const q of I.P) { const u = near(k, q.b); if (u > 1.6 * around(k, q.b)) v += Math.min(u, q.v) / q.v * q.w; } if (v >= 0.45 * I.w) { end = k; miss = 0; } else if (++miss > 3) break; }
+    let e = (end * STEP + M / 2) / RATE; const slots = [...new Set(I.P.map((q) => slot(q.b)))];
+    for (let j = i + 1; j < ons.length && ons[j].t < e; j++) {
+      const q = ons[j], J = info[j]; if (q.t < o.t + 0.06) continue;
+      const other = sum(J.P.filter((a) => !I.P.some((z) => Math.abs(z.b - a.b) <= wide(a.b)))); let was = 0, is = 0; for (const a of I.P) { was += near(J.before, a.b) * Math.sqrt(a.b); is += near(J.k, a.b) * Math.sqrt(a.b); }
+      const level = (a, z, f) => { let v = f === Math.min ? 1e9 : 0, c = 0; for (let k = Math.max(0, q.k + a); k <= Math.min(band.length / BANDS - 1, q.k + z); k++) { let s = 0; for (const b of slots) s += band[k * BANDS + b]; if (f) v = f(v, s); else v += s; c++; } return f ? v : v / (c || 1); };
+      const old = level(-16, -7), dip = level(-6, 0, Math.min), now = level(3, 8);   // a short hole, then as loud as before = played again
+      if (other >= 0.6 * I.w || is > 1.5 * was || (dip < 0.72 * old && now > 0.8 * old)) { e = q.t; break; }
+    }
+    o.last = Math.max(0, e - o.t);
+  });
 }
 
 // holds = how many tiles may be long, hold = the longest one, in beats
 // faint = a sound weaker than this does not end a long tile (none: every sound ends it)
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.18, hold: 2 },
-  normal: { gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.11, hold: 2 },
-  hard: { gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.1, hold: 3, faint: 0.7 },
-  extreme: { gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.1, hold: 3, faint: 0.7 },
+  easy: { gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3 },
+  normal: { gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3 },
+  hard: { gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7 },
+  extreme: { gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7 },
 };
+const LONG = 0.36;   // a shorter one is an ordinary tile
 const FREE = 0.18;   // after a long tile: time to lift the finger
 const SAME = 0.3;   // two tiles in one column are never closer than this
 
@@ -116,11 +154,11 @@ function makeMap(L, level) {
     const len = beats[i + 1] - beats[i], g = beats[i] + len * q / sub, r = Math.min(0.045, len / sub * 0.45); let o = null;
     while (j < L.ons.length && L.ons[j].t < g - 0.2) j++;
     for (let m = j; m < L.ons.length && L.ons[m].t <= g + r; m++) if (L.ons[m].t >= g - r && (!o || L.ons[m].s > o.s)) o = L.ons[m];
-    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, w: o.s * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
+    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, last: o.last, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
   }
   // clear notes between those parts get a tile too, exactly where they sound
   const seen = spots.map((s) => s.t); let y = 0;
-  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, w: o.s * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
+  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, last: o.last, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
   // 2. in every stretch of 4 beats take the strongest ones; busy parts of the song get more tiles
   const avg = L.ons.reduce((a, o) => a + o.s, 0) / (L.dur || 1), notes = [];
   for (let i = 0; i + 1 < beats.length; i += 4) {
@@ -146,13 +184,15 @@ function makeMap(L, level) {
     if (o.t - last[c] < SAME || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= SAME).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
-    // 4. long tiles: one sound that carries on. Never over another clear note, also not one this level leaves out
+    // 4. long tiles: a tone that goes on until the tune moves (o.last; drums may play over it), or any sound with silence after it
     let gap = (next ? next.t : L.dur) - o.t, len = 0;
     if (holds < 1 + out.length * C.holds) {
       const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
       const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06 && q.s >= (C.faint || 0)), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
       while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
-      on = Math.min(on, room); if (on > 0.36) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
+      on = Math.min(on, room);
+      if (o.last > LONG) { const after = notes.slice(i + 1).find((q) => q.t > o.t + o.last - 0.06); on = Math.max(on, Math.min(3, o.last, (after ? after.t : L.dur) - o.t - FREE)); }
+      if (on > LONG) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
     }
     out.push({ t: o.t, c, len }); last[c] = o.t + len;
     // 5. two at once on the strongest beats

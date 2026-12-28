@@ -1,8 +1,8 @@
-// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | swipe | slide | update | late | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
+// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | swipe | slide | update | late | again | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
 const began = Date.now(), http = require('http'), fs = require('fs'), path = require('path'), only = process.argv[2], OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 if (!only) {   // four at a time: more would slow the computer down and spoil the timing checks
-  const todo = ['whole', 'swipe', 'slide', 'load', 'share', 'late', 'play', 'find', 'link', 'offline', 'update'], more = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; more(); }); };
+  const todo = ['whole', 'swipe', 'slide', 'load', 'share', 'late', 'again', 'play', 'find', 'link', 'offline', 'update'], more = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; more(); }); };
   for (let i = 0; i < 4; i++) more(); return;
 }
 const { chromium, webkit } = require(process.env.PW || 'playwright-core'), SITE = path.join(__dirname, '..', 'docs');
@@ -31,6 +31,18 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
     window.OfflineAudioContext = class { createBufferSource() { const n = node(); Object.defineProperty(n, 'buffer', { set: (b) => (this.b = b) }); return n; } async startRendering() { return this.b; } };
   });
   await p.goto(srv.url);
+  if (only === 'again') {   // tiles are made once for each song, whatever you do meanwhile
+    const count = () => p.addInitScript(() => { window.made = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); made++; } }; }), file = (name) => ({ name, mimeType: 'audio/wav', buffer: wav(12) }), is = (id) => p.waitForFunction((id) => at() === 'song' && cur && cur.maps && cur.s.title === id && !document.getElementById('play').disabled, id, { timeout: 30000 });
+    await count(); await p.reload(); await p.setInputFiles('#file', file('Tune.wav')); await p.waitForFunction(() => made === 1); await $(() => home());
+    check('leaving happened before the tiles were ready', await $(() => making.size === 1 && !S.songs.some((s) => s.file))); await p.waitForFunction(() => at() === 'home' && document.querySelector('#songs li').innerText.includes('Tune'), null, { timeout: 30000 }); check('a song you left while its tiles were made is kept', true);
+    await p.click('#songs li button'); await is('Tune'); check('and its tiles are not made again', await $(() => made === 1));
+    await $(() => home()); await p.waitForFunction(() => at() === 'home'); await p.setInputFiles('#file', file('Tune (1).wav')); await is('Tune'); check('the same song under another file name is the same song', await $(() => made === 1 && S.songs.filter((s) => s.file).length === 1));
+    const other = file('Other.wav'); other.buffer[5000] ^= 1; await $(() => home()); await p.waitForFunction(() => at() === 'home'); await p.setInputFiles('#file', other); await p.waitForFunction(() => made === 2); await $(() => { home(); }); await p.waitForFunction(() => at() === 'home'); await p.setInputFiles('#file', other); await is('Other');
+    check('opening a song again while its tiles are made waits for the same work; another song of the same size is another song', await $(() => made === 2 && S.songs.filter((s) => s.file).length === 2), JSON.stringify(await $(() => [made, S.songs.map((s) => s.title)])));
+    await p.reload(); await p.click('#songs li button'); await is('Other'); await $(() => home()); await p.waitForFunction(() => at() === 'home'); await p.click('#songs li:nth-child(2) button'); await is('Tune'); check('after a restart nothing is made', await $(() => made === 0));
+    await $(async () => { await db('readwrite', (t) => t.delete('tiles:' + cur.s.id)); const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { const r = put.call(this, v, k); if (String(k).startsWith('tiles:')) this.transaction.abort(); return r; }; await openSong(cur.s); }); check('when tiles cannot be kept, the game says so and still plays', await $(() => /could not be kept/.test(document.getElementById('songMsg').textContent) && !document.getElementById('play').disabled)); check('that still fits the phone', await fits(p)); await shot('lost');
+    await $(async () => { openSong(cur.s); while (!making.size) await new Promise((z) => setTimeout(z, 5)); document.getElementById('forget').click(); document.getElementById('forget').click(); }); await p.waitForTimeout(2500); check('a song removed while its tiles are made stays removed', await $(async () => !making.size && !S.songs.some((s) => s.title === 'Tune') && (await db('readonly', (t) => t.getAllKeys())).length === 2));
+  }
   if (only === 'play') {
     await shot('home'); check('home fits the phone', await $(() => document.documentElement.scrollWidth <= innerWidth) && await $(() => document.querySelector('#find .main').getBoundingClientRect().right <= innerWidth - 10));
     await p.setInputFiles('#file', { name: 'My_tune.wav', mimeType: 'audio/wav', buffer: wav(12) }); await ready(p); await shot('song'); check('a music file becomes tiles; Play is on screen', await fits(p) && !(await $(() => document.getElementById('play').disabled)));

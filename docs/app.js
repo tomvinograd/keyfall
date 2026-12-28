@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 18, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
+const VERSION = 19, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
@@ -104,10 +104,13 @@ async function link(text) {
 $('pick').onclick = $('ngFile').onclick = () => $('file').click();
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) addFile(f); };
 const fileTitle = (n) => { n = n.replace(/\.\w+$/, ''); return (/^\d{3,}_/.test(n) ? n.replace(/^\d+_/, '').replace(/-{2,}/g, ' – ').replace(/-/g, ' ') : n).replace(/_/g, ' ').trim() || 'Song'; };   // Newgrounds names: 899197_Aqua-Regia.mp3
-function addFile(f) {
-  const title = fileTitle(f.name), old = S.songs.find((s) => s.file && s.title === title && s.size === f.size);
-  openSong(old || { id: 'f' + Date.now(), title, artist: 'From this device', file: true, size: f.size }, f);
+async function known(f) {   // the same song again, also when its file came under another name, like "Song (1).mp3"
+  const like = [...S.songs, ...[...making.values()].map((M) => M.s)].filter((s) => s.file && s.size === f.size), name = like.find((s) => s.title === fileTitle(f.name)); if (name || !like.length) return name;
+  const a = new Uint8Array(await f.arrayBuffer());
+  for (const s of like) { const b = (making.get(s.id) || {}).file || (await db('readonly', (t) => t.get(s.id)).catch(() => null)); if (!b) continue; const c = new Uint8Array(await b.arrayBuffer()); if (c.length === a.length && c.every((v, i) => v === a[i])) return s; }
 }
+const newFile = (f) => ({ id: 'f' + Date.now(), title: fileTitle(f.name), artist: 'From this device', file: true, size: f.size });
+async function addFile(f) { openSong((await known(f).catch(() => null)) || newFile(f), f); }
 async function takeShared() {   // a file from the phone's Share menu, left by sw.js
   try { const c = await caches.open('share-in'), r = await c.match('song'); if (!r) throw 0; const f = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name'))); await c.delete('song'); addFile(f); }
   catch { say('homeMsg', 'The shared song did not arrive. Try again, or use Open a music file.'); }
@@ -122,21 +125,30 @@ const fromPhone = {
   async song(name, file) {
     let f; try { const r = await fetch('from-phone/' + file); if (!r.ok) throw 0; f = new File([await r.blob()], name); } catch { this.failed(name, 'Try again.'); return; }
     APP.done(file); phoneLoad = ''; loadLook(); if (at() !== 'game') { addFile(f); return; }
-    const s = { id: 'f' + Date.now(), title: fileTitle(name), artist: 'From this device', file: true, size: f.size };   // never in the middle of a game: it waits in Your songs
-    if (!S.songs.some((q) => q.file && q.title === s.title && q.size === s.size)) try { await db('readwrite', (t) => t.put(f, s.id)); S.songs.unshift(s); save(); } catch { say('homeMsg', 'There is not enough room on this device for the song.'); }
+    const s = newFile(f);   // never in the middle of a game: it waits in Your songs
+    if (!(await known(f).catch(() => null))) try { await db('readwrite', (t) => t.put(f, s.id)); S.songs.unshift(s); save(); } catch { say('homeMsg', 'There is not enough room on this device for the song.'); }
   },
 };
 
 // ---- the song page: get the sound, make the maps
 const TILES = 5;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
-let cur = null, want = null, worker = null, level = S.level;
-function toMaps(x) {
-  return new Promise((ok, no) => {
-    if (worker) worker.terminate(); worker = new Worker('analyze.js');
-    worker.onmessage = (e) => { worker.terminate(); worker = null; e.data.error ? no(new Error(e.data.error)) : ok(e.data); };
-    worker.onerror = () => { worker = null; no(new Error('worker')); }; worker.postMessage(x, [x.buffer]);
-  });
+let cur = null, want = null, level = S.level;
+// Making the tiles goes on when you leave the song, and is kept, so it happens once for each song. Opening it again meanwhile waits for the same work.
+const making = new Map();
+function make(s, buf, file) {
+  const old = making.get(s.id); if (old) return old.done;
+  if (making.size > 1) making.values().next().value.stop();   // two at a time is enough for a phone
+  let w, fail; const M = { s, file, stop() { if (w) w.terminate(); fail(new Error('stopped')); making.delete(s.id); } }, stopped = new Promise((_, no) => (fail = no)); stopped.catch(() => {}); making.set(s.id, M);
+  const work = async () => {
+    const x = await mono(buf, 22050); if (making.get(s.id) !== M) throw new Error('stopped');
+    const m = await new Promise((ok, no) => { w = new Worker('analyze.js'); w.onmessage = (e) => (e.data.error ? no(new Error(e.data.error)) : ok(e.data)); w.onerror = () => no(new Error('worker')); w.postMessage(x, [x.buffer]); }).finally(() => w.terminate());
+    if (making.get(s.id) !== M) throw new Error('stopped');
+    if (m.maps.hard.length >= 8) try { await db('readwrite', (t) => t.put({ v: TILES, dur: buf.duration, maps: m.maps }, 'tiles:' + s.id)); lasting(); } catch (e) { console.warn(e); m.lost = true; }
+    return m;
+  };
+  return (M.done = Promise.race([work(), stopped]).finally(() => { if (making.get(s.id) === M) making.delete(s.id); offer(); }));
 }
+const lasting = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); };   // asks the browser not to clear what is kept
 async function mono(buf, rate) {   // one channel at the rate analyze.js wants
   const o = new OfflineAudioContext(1, Math.ceil(buf.duration * rate), rate), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0).slice();
 }
@@ -167,7 +179,7 @@ async function download(s) {
   let L = loads.get(s.id); if (!L && got && got.id === s.id) { L = { s, pct: 99, done: Promise.resolve(got.blob), stop: new AbortController() }; loads.set(s.id, L); } L = L || load(s); L.keep = true; loadLook(); say('homeMsg');
   try {
     const b = await L.done; try { await db('readwrite', (t) => t.put(b, s.id)); } catch { throw new Error('room'); }
-    s.kept = true; if (!S.songs.some((q) => q.id === s.id)) S.songs.unshift(s); save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    s.kept = true; if (!S.songs.some((q) => q.id === s.id)) S.songs.unshift(s); save(); lasting();
   } catch (e) { const why = `“${s.title}” did not download. ` + (e.message === 'room' ? 'There is not enough room on this device.' : trouble(e)); say('homeMsg', why); if (at() === 'song' && cur.s.id === s.id) say('songMsg', why); }
   if (loads.get(s.id) === L) loads.delete(s.id); loadLook(); if (at() === 'home') songsList();
   if (s.kept && at() === 'home' && ![...loads.values()].some((x) => x.keep) && document.activeElement !== $('q')) openSong(s);   // ready: straight to its Play button, unless you are busy
@@ -193,20 +205,18 @@ async function openSong(s, file) {
     say('songMsg', s.id === 'demo' ? 'Getting the tune ready…' : s.file ? 'Opening the file…' : 'Getting the song…');
     if (s.id === 'demo') { await new Promise((z) => setTimeout(z, 30)); const d = demoTune(); buf = c.createBuffer(1, d.x.length, d.rate); buf.copyToChannel(d.x, 0); }
     else {
-      const b = await bytesOf(s, file); if (want !== me) return;
+      const b = await bytesOf(s, file); if (want !== me && !file) return;   // a new file is kept also when you leave
       try { buf = await c.decodeAudioData(b); } catch { throw new Error('format'); }
       if (buf.duration > 15 * 60) throw new Error('long');
     }
-    if (want !== me) return; let m = await db('readonly', (t) => t.get('tiles:' + s.id)).catch(() => null); if (want !== me) return;
+    if (want !== me && !file) return; let m = await db('readonly', (t) => t.get('tiles:' + s.id)).catch(() => null); if (want !== me && !file) return;
     if (!m || m.v !== TILES || Math.abs(m.dur - buf.duration) > 0.1) {   // made once, then kept
-      say('songMsg', 'Turning the song into tiles…'); m = await toMaps(await mono(buf, 22050)); if (want !== me) return;
-      if (m.maps.hard.length >= 8) db('readwrite', (t) => t.put({ v: TILES, dur: buf.duration, maps: m.maps }, 'tiles:' + s.id)).catch(() => {});
+      if (want === me) say('songMsg', 'Making the tiles, only the first time…'); m = await make(s, buf, file);
     }
     if (m.maps.hard.length < 8) throw new Error('quiet');
-    cur = { s, buf, maps: m.maps };
-    say('songMsg'); levels(); $('play').disabled = false;
-    if (file) { try { await db('readwrite', (t) => t.put(file, s.id)); } catch { if (want === me) say('songMsg', 'You can play it now, but there was no room to keep the file for next time.'); return; } }
-    S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo';
+    if (want === me) { cur = { s, buf, maps: m.maps }; say('songMsg', m.lost ? 'You can play it now, but the tiles could not be kept on this device. They will be made again next time.' : ''); levels(); $('play').disabled = false; }
+    if (file) { try { await db('readwrite', (t) => t.put(file, s.id)); lasting(); } catch { if (want === me) say('songMsg', 'You can play it now, but there was no room to keep the file for next time.'); return; } }
+    if (want !== me && !file) return; S.songs = [s, ...S.songs.filter((q) => q.id !== s.id)]; save(); if (want === me) $('forget').hidden = s.id === 'demo'; else if (at() === 'home') songsList();
   } catch (e) {
     if (want !== me) return; console.warn(e);
     say('songMsg', { format: 'This file cannot be played here. Try an MP3 or M4A file.', long: 'This file is over 15 minutes long. Pick a shorter one.', quiet: 'No clear notes were heard in this one. Try another song.', gone: 'The file is no longer on this device. Open it again.' }[e.message] || trouble(e));
@@ -219,7 +229,7 @@ const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); s
 const pace = (d = 0) => { S.speed = Math.max(0.6, Math.min(2.5, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
 pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; await db('readwrite', (t) => { t.delete('tiles:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
@@ -243,8 +253,8 @@ if (ios && !inApp) $('install').hidden = false;
 $('install').onclick = () => { if (ask) { ask.prompt(); ask = null; $('install').hidden = true; return; } $('how').querySelector('ol').replaceChildren(...['Open this page in Safari.', 'Tap the Share button.', 'Choose Add to Home Screen, then Add.'].map((t) => { const l = document.createElement('li'); l.textContent = t; return l; })); $('how').showModal(); };
 $('about').onclick = () => $('info').showModal(); $('info').querySelector('button').onclick = () => $('info').close();
 $('how').querySelector('button').onclick = () => $('how').close();
-// a new version switches by itself on a quiet home screen; when you are in the middle of something, a button offers it. Never during a download
-let newer = false; const coming = () => !!phoneLoad || [...loads.values()].some((L) => L.keep), offer = () => { $('update').hidden = !newer || coming(); };
+// a new version switches by itself on a quiet home screen; when you are in the middle of something, a button offers it. Never during a download or while tiles are made
+let newer = false; const coming = () => !!phoneLoad || !!making.size || [...loads.values()].some((L) => L.keep), offer = () => { $('update').hidden = !newer || coming(); };
 const fresh = () => { offer(); if (newer && at() === 'home' && !coming() && !$('q').value && $('ng').hidden) location.reload(); };
 $('update').onclick = () => location.reload();
 if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {}); }   // looks again when you come back to an app that stayed open

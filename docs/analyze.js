@@ -97,11 +97,13 @@ function listen(x) {   // x = one channel at RATE
 }
 
 // holds = how many tiles may be long, hold = the longest one, in beats
+// faint = a sound weaker than this does not end a long tile (none: every sound ends it)
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
   easy: { gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.18, hold: 2 },
   normal: { gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.11, hold: 2 },
-  hard: { gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.07, hold: 1.5 },
+  hard: { gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.1, hold: 3, faint: 0.7 },
+  extreme: { gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.1, hold: 3, faint: 0.7 },
 };
 const FREE = 0.18;   // after a long tile: time to lift the finger
 const SAME = 0.3;   // two tiles in one column are never closer than this
@@ -144,13 +146,13 @@ function makeMap(L, level) {
     if (o.t - last[c] < SAME || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= SAME).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
-    // 4. long tiles: one sound that carries on. Never over another note, also not one this level leaves out
+    // 4. long tiles: one sound that carries on. Never over another clear note, also not one this level leaves out
     let gap = (next ? next.t : L.dur) - o.t, len = 0;
-    if (holds < 1 + out.length * C.holds && (o.main || gap > o.beat * 0.9)) {
+    if (holds < 1 + out.length * C.holds) {
       const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
-      const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
+      const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06 && q.s >= (C.faint || 0)), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
       while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
-      on = Math.min(on, room); if (on > Math.max(0.45, o.beat * 0.7)) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
+      on = Math.min(on, room); if (on > 0.36) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
     }
     out.push({ t: o.t, c, len }); last[c] = o.t + len;
     // 5. two at once on the strongest beats

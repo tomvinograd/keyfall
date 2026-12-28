@@ -15,7 +15,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + SAME - 1e-6) clash++; }
     const long = m.filter((n) => n.len);
     check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.17), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
-    const T = m.map((n) => n.t), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.85 }[lv];
+    const T = m.map((n) => n.t), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.6, extreme: 0.85 }[lv];
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }

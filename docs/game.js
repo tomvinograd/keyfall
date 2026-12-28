@@ -1,7 +1,7 @@
 // Playing a map: the clock, the falling tiles, the taps and the score.
 'use strict';
 const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, KEYS = 'dfjk';
-const FALL = { easy: 1.7, normal: 1.4, hard: 1.15 };
+const FALL = { easy: 1.7, normal: 1.4, hard: 1.25, extreme: 1.15 };
 let ctx = null;   // the sound; made on the first tap
 function sound() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
@@ -55,22 +55,26 @@ function judge(i, n, c) {
   G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
 }
 function down(c, t) {
-  if (!G.run) return null; G.flash[c] = performance.now(); let n = null;
+  if (!G.run) return; G.flash[c] = performance.now(); let n = null;
   for (let i = G.first; i < G.notes.length; i++) { const o = G.notes[i]; if (o.t > t + LATE) break; if (o.c === c && !o.hit && Math.abs(o.t - t) <= LATE) { n = o; break; } }
-  if (!n) { if (t > G.notes[0]?.t - 0.5 && !(G.held[c])) { G.combo = 0; hud(); } return null; }   // a tap with no tile only ends the row
-  G.errs.push(t - n.t); click(n, t); return n;
+  if (!n) { if (t > G.notes[0]?.t - 0.5 && !G.held[c] && !G.notes.some((o) => o.c === c && o.swiped && Math.abs(o.t - t) <= 2 * LATE)) { G.combo = 0; hud(); } return; }   // a tap with no tile only ends the row; a tap on a tile that a swipe just clicked does nothing
+  G.errs.push(t - n.t); click(n, t);
 }
 function click(n, t) {
   const c = n.c, e = t - n.t; n.hit = 1; judge(HIT.findIndex((h) => Math.abs(e) <= h[0]), n, c); if (n.len) { G.held[c] = n; n.from = Math.max(t, n.t); }
   if (G.errs.length > 2) el('hint').hidden = true;
 }
-// A swipe: the finger slides into column c. A tile there that comes right after the finger's last one is clicked too, when it reaches the line,
-// also if the finger is gone by then. One direction only, so rubbing the screen does not play the song.
-const NEAR = 0.32;
-function slide(f, c, dir, t) {
-  if (!G.run || (f.dir && f.dir !== dir)) return;
-  const n = G.notes.slice(G.first).find((o) => o.c === c && !o.hit && !o.swiped && o.t >= t - LATE); if (!n || n.t > f.t + NEAR) return;
-  f.dir = dir; f.t = n.t; n.swiped = true; if (t >= n.t) { G.flash[c] = performance.now(); click(n, t); }
+// A swipe: a finger slides from column to column, as far and as long as it likes, and clicks one tile in each column it comes to.
+// The tile is clicked when it reaches the line, also if the finger has moved on or left by then.
+const AHEAD = 0.5;
+function reach(f, t) {
+  const n = f.want && G.notes.slice(G.first).find((o) => o.c === f.c && !o.hit && !o.swiped && o.t >= t - LATE); if (!n || n.t > t + AHEAD) return;
+  f.want = false; n.swiped = true; if (t >= n.t) { G.flash[n.c] = performance.now(); click(n, t); }
+}
+function follow(f, t) {   // a finger that holds a long tile keeps it; it moves on when the tile ends
+  if (!G.run) return;
+  while (!G.held[f.c] && (f.x > f.c + 1.1 || f.x < f.c - 0.1)) { f.c += f.x > f.c ? 1 : -1; f.want = true; reach(f, t); }
+  reach(f, t);
 }
 function up(c, t) {
   const n = G.held[c]; if (!n) return; G.held[c] = null; n.hit = 2;
@@ -82,6 +86,7 @@ function hud() { el('score').textContent = G.score.toLocaleString('en'); const s
 function frame() {
   if (!G.run) return; sync(); const t = G.now = timeAt(performance.now());
   while (G.first < G.notes.length && (G.notes[G.first].hit === 2 || G.notes[G.first].hit === 3 || (G.notes[G.first].hit === 1 && !G.notes[G.first].len))) G.first++;
+  for (const f of fingers.values()) follow(f, t);
   for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i]; if (n.t > t) break;
     if (n.swiped && !n.hit) { G.flash[n.c] = performance.now(); click(n, n.t); if (n.len && !touched(n.c)) up(n.c, n.t); }
     if (!n.hit && n.t <= t - LATE) { n.hit = 3; judge(3, n, n.c); } }
@@ -121,12 +126,9 @@ function draw(t) {
 
 // taps: the time of the touch itself, not the time the page got to it
 const touchAt = (e) => { const p = performance.now(), s = e.timeStamp; return timeAt(s > 0 && s <= p && p - s < 200 ? s : p); };
-const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, t: its last tile, dir: where it swipes }
-board.addEventListener('pointerdown', (e) => { e.preventDefault(); const c = Math.max(0, Math.min(3, Math.floor(across(e)))), t = touchAt(e), n = down(c, t); fingers.set(e.pointerId, { c, t: n ? n.t : t, dir: 0 }); });
-board.addEventListener('pointermove', (e) => {
-  const f = fingers.get(e.pointerId); if (!f || G.held[f.c]) return; const x = across(e), t = touchAt(e);   // a finger that holds a long tile keeps it
-  while (f.c < 3 && x > f.c + 1.1) slide(f, ++f.c, 1, t); while (f.c > 0 && x < f.c - 0.1) slide(f, --f.c, -1, t);
-});
+const fingers = new Map(), touched = (c) => [...fingers.values()].some((f) => f.c === c), across = (e) => { const r = board.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 4; };   // f = { c: column, x: where it is, want: it slid in and has not clicked here yet }
+board.addEventListener('pointerdown', (e) => { e.preventDefault(); const x = across(e), c = Math.max(0, Math.min(3, Math.floor(x))); down(c, touchAt(e)); fingers.set(e.pointerId, { c, x, want: false }); });
+board.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f) { f.x = Math.max(0, Math.min(3.99, across(e))); follow(f, touchAt(e)); } });
 const lift = (e) => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (G.run && !touched(f.c)) up(f.c, touchAt(e)); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift); board.addEventListener('contextmenu', (e) => e.preventDefault());
 board.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });

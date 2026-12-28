@@ -1,8 +1,8 @@
-// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | swipe | update | late | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
+// The real game in a browser. PW=<folder of playwright-core> node tests/browser.js [play | swipe | slide | update | late | whole | load | share | find | link | offline | safari]; with nothing: all but safari (Tom plays on Android), side by side
 const began = Date.now(), http = require('http'), fs = require('fs'), path = require('path'), only = process.argv[2], OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 if (!only) {   // four at a time: more would slow the computer down and spoil the timing checks
-  const todo = ['whole', 'swipe', 'load', 'share', 'late', 'play', 'find', 'link', 'offline', 'update'], more = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; more(); }); };
+  const todo = ['whole', 'swipe', 'slide', 'load', 'share', 'late', 'play', 'find', 'link', 'offline', 'update'], more = () => { const a = todo.shift(); if (a) require('child_process').execFile(process.execPath, [__filename, a], { timeout: 100000 }, (e, out, err) => { console.log('== ' + a + '\n' + out + err); if (e) process.exitCode = 1; more(); }); };
   for (let i = 0; i < 4; i++) more(); return;
 }
 const { chromium, webkit } = require(process.env.PW || 'playwright-core'), SITE = path.join(__dirname, '..', 'docs');
@@ -42,7 +42,7 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
     await $(() => db('readwrite', (t) => t.put({ v: 0, dur: 12, maps: {} }, 'tiles:' + cur.s.id))); await $(() => openSong(cur.s)); check('old saved tiles are made again', await $(() => cur.maps.normal.length > 20));
     await p.click('#forget'); await p.click('#forget'); await p.waitForFunction(() => at() === 'home'); check('removing a song removes its tiles', await $(() => db('readonly', (t) => t.getAllKeys()).then((k) => !k.some((x) => String(x).includes('f')) || k.every((x) => !String(x).startsWith('tiles:f')))));
   }
-  if (only === 'swipe') {   // real touches through the browser; x in columns, times in song seconds
+  if (only === 'swipe' || only === 'slide') {   // real touches through the browser; x in columns, times in song seconds
     const cdp = await c.newCDPSession(p), size = await $(() => [innerWidth, innerHeight]), touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x: x * size[0] / 4, y: size[1] - 120, id: 1 }] });
     const run = async (notes, steps, name) => {
       await $(async (notes) => { const b = sound().createBuffer(1, 22050 * 4, 22050); document.body.dataset.screen = 'game'; await startGame({ buffer: b, notes, level: 'normal', offset: 0, hue: 200, onEnd() {} }); }, notes.map(([t, c, len = 0]) => ({ t, c, len })));
@@ -50,15 +50,21 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollHeight <= in
       await p.waitForFunction((t) => G.now > t, Math.max(...notes.map((n) => n[0] + (n[2] || 0))) + 0.3); const r = await $(() => ({ hits: G.notes.map((n) => n.hit), tally: G.tally, combo: G.combo, held: G.notes.map((n) => n.held) })); await $(() => stopGame()); return r;
     };
     const ok = (r, hits) => r.hits.map((h) => (h === 3 ? 0 : 1)).join('') === hits, say = JSON.stringify;
-    let r = await run([[1, 0], [1.2, 1]], [[0.98, 'Start', 0.5], [1.02, 'Move', 1.0], [1.04, 'Move', 1.6], [1.07, 'End']], 'flick'); check('a quick flick clicks both tiles, the second one right on time', ok(r, '11') && r.combo === 2 && r.tally[0] >= 1 && !r.tally[3], say(r));
+    let r; if (only === 'swipe') {
+    r = await run([[1, 0], [1.2, 1]], [[0.98, 'Start', 0.5], [1.02, 'Move', 1.0], [1.04, 'Move', 1.6], [1.07, 'End']], 'flick'); check('a quick flick clicks both tiles, the second one right on time', ok(r, '11') && r.combo === 2 && r.tally[0] >= 1 && !r.tally[3], say(r));
     r = await run([[1, 1], [1, 3]], [[0.95, 'Start', 1.5], [1.0, 'Move', 3.5], [1.1, 'End']]); check('two at once, with an empty column between them', ok(r, '11') && r.combo === 2, say(r));
     r = await run([[1, 3], [1.15, 2], [1.3, 1], [1.45, 0]], [[0.98, 'Start', 3.5], [1.1, 'Move', 2.5], [1.25, 'Move', 1.5], [1.4, 'Move', 0.5], [1.5, 'End']]); check('one swipe over four tiles, to the left', ok(r, '1111') && r.combo === 4, say(r));
-    r = await run([[1, 0], [1.2, 1], [1.4, 0]], [[0.98, 'Start', 0.5], [1.1, 'Move', 1.5], [1.3, 'Move', 0.5], [1.5, 'End']]); check('back again is not the same swipe', ok(r, '110'), say(r));
-    r = await run([[1, 0], [1.7, 1]], [[0.98, 'Start', 0.5], [1.05, 'Move', 1.5], [1.75, 'End']]); check('a tile that is not near needs its own tap', ok(r, '10'), say(r));
+    r = await run([[1, 0], [1.2, 1], [1.4, 2], [1.6, 1], [1.8, 0], [2.4, 1], [2.6, 2], [2.8, 3]], [[0.98, 'Start', 0.5], [1.15, 'Move', 1.5], [1.35, 'Move', 2.5], [1.55, 'Move', 1.5], [1.75, 'Move', 0.5], [1.95, 'Move', 1.5], [2.55, 'Move', 2.5], [2.75, 'Move', 3.5], [2.85, 'End']], 'long'); check('one finger goes on over eight tiles, there and back, also after a pause', ok(r, '11111111') && r.combo === 8, say(r));
+    r = await run([[1, 0], [1.3, 1], [1.7, 1]], [[0.98, 'Start', 0.5], [1.2, 'Move', 1.5], [1.8, 'End']]); check('a second tile in the same column needs its own tap', ok(r, '110'), say(r));
+    r = await run([[1, 0, 0.6], [1.8, 1]], [[0.98, 'Start', 0.5], [1.5, 'Move', 1.5], [1.85, 'End']]); check('from a long tile on to the next one', ok(r, '11') && r.held[0] === 1, say(r));
+    } else {
     r = await run([[1, 0], [1.4, 1]], [[0.98, 'Start', 0.9], [1.05, 'Move', 1.05], [1.45, 'End']]); check('a finger that moves a little is no swipe', ok(r, '10'), say(r));
-    r = await run([[1, 0, 1], [2.2, 1]], [[0.98, 'Start', 0.5], [1.4, 'Move', 1.5], [2.05, 'End'], [2.18, 'Start', 1.5], [2.25, 'End']]); check('moving while holding a long tile keeps it', ok(r, '11') && r.held[0] === 1, say(r));
+    r = await run([[1, 0, 1], [2.2, 1]], [[0.98, 'Start', 0.5], [1.4, 'Move', 1.5], [2.05, 'End'], [2.18, 'Start', 1.5], [2.25, 'End']]); check('moving while holding a long tile keeps it; a tap on a swiped tile breaks no row', ok(r, '11') && r.combo === 2 && r.held[0] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.1, 'Move', 1.5], [2.05, 'End']]); check('a swipe onto a long tile, then holding it', ok(r, '11') && r.held[1] === 1, say(r));
     r = await run([[1, 0], [1.2, 1, 0.8]], [[0.98, 'Start', 0.5], [1.05, 'Move', 1.5], [1.1, 'End']]); check('a flick onto a long tile clicks it but does not hold it', ok(r, '11') && r.held[1] < 0.1, say(r));
+    await $(() => localStorage.setItem('keyfall', JSON.stringify({ songs: S.songs, level: 'extreme', best: { 'demo/hard': 123456, 'demo/easy': 98765 } }))); await p.reload(); await p.click('#songs li button'); await ready(p); await shot('levels');
+    check('scores of the old Hard are under Extreme; four levels fit', await $(() => S.best['demo/extreme'] === 123456 && !S.best['demo/hard'] && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#levels b, #levels span')].every((e) => e.scrollWidth <= e.clientWidth))); await p.reload(); check('and stay there', await $(() => S.best['demo/extreme'] === 123456));
+    }
   }
   if (only === 'update') {
     const ver = () => $(() => document.getElementById('ver').textContent).catch(() => ''), is = async (n) => { for (let i = 0; i < 60; i++) { if ((await ver()) === 'Version ' + n) return true; await p.waitForTimeout(100); } return false; }, back = () => $(() => { document.dispatchEvent(new Event('visibilitychange')); }), offered = () => p.waitForFunction(() => !document.getElementById('update').hidden, null, { timeout: 8000 }).then(() => true, () => false);

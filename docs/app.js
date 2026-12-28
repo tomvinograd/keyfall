@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 12, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 13, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
@@ -9,6 +9,7 @@ const DEMO = { id: 'demo', title: 'First Keys', artist: 'Comes with the game' };
 let S = { songs: [DEMO], best: {}, offset: 0, level: 'easy' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('keyfall') || '{}') }; } catch {}
 S.songs = S.songs.filter((s) => s.au || s.file || s.id === 'demo'); delete S.pending;   // version 5: only songs the game can hear
+if (!S.v) { for (const k in S.best) if (k.endsWith('/hard')) { S.best[k.slice(0, -4) + 'extreme'] = S.best[k]; delete S.best[k]; } S.v = 1; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 13: the old Hard is called Extreme
 const save = () => { try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} };
 const db = (mode, f) => new Promise((ok, no) => {
   const o = indexedDB.open('keyfall', 1); o.onupgradeneeded = () => o.result.createObjectStore('files'); o.onerror = () => no(o.error);
@@ -32,7 +33,7 @@ function row(s, side, tap) {
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist + (s.kept ? ' · Downloaded' : ''); e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b);
   if (s.au && side.includes(':')) { const d = document.createElement('button'); d.className = 'dl'; d.dataset.id = s.id; d.dataset.name = s.title; d.onclick = () => download(s); li.append(d); } return li;
 }
-const bestOf = (s) => ['hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
+const bestOf = (s) => ['extreme', 'hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
 function songsList() { $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
 
 // ---- finding a song. Audius (a free music site) gives whole songs as sound, so every tile sits on a note that was heard.
@@ -127,7 +128,7 @@ const fromPhone = {
 };
 
 // ---- the song page: get the sound, make the maps
-const TILES = 2;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
+const TILES = 3;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
 let cur = null, want = null, worker = null, level = S.level;
 function toMaps(x) {
   return new Promise((ok, no) => {

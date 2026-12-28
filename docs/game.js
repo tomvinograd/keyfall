@@ -1,7 +1,7 @@
 // Playing a map: the clock, the falling tiles, the taps and the score.
 'use strict';
 const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.6, HOLD = 50, KEYS = 'dfjk';
-const FALL = { easy: 2.2, normal: 1.9, hard: 1.7, extreme: 1.55 };   // seconds from the top to the line
+const FALL = { easy: 2.2, normal: 1.9, hard: 1.7, extreme: 1.55 };   // seconds from the top to the line, at normal speed
 let ctx = null;   // the sound; made on the first tap
 function sound() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
@@ -10,7 +10,7 @@ function sound() {
 }
 const boost = (combo) => 1 + Math.min(combo, 50) / 50;   // up to double after 50 in a row
 
-const G = { on: false };
+const G = { on: false, fast: 1 };   // fast = the player's own tile speed, 1 = normal
 const board = document.getElementById('board'), el = (id) => document.getElementById(id);
 let g2 = null, W = 0, H = 0;
 function fit() { const d = Math.min(2, devicePixelRatio || 1); W = board.clientWidth; H = board.clientHeight; board.width = W * d; board.height = H * d; g2 = board.getContext('2d'); g2.setTransform(d, 0, 0, d, 0, 0); if (G.notes && !G.run) draw(G.now); }
@@ -51,7 +51,7 @@ async function resumeGame() {
 function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs }; stopGame(); done(r); }
 
 // A tile can be hit for as long as it touches the line on the screen, a long one until its end
-const speed = () => H * LINE / FALL[G.level], tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = (n) => Math.max(34, Math.min(tallest(), n.room * speed() - 6));
+const speed = () => H * LINE / FALL[G.level] * G.fast, tallest = () => Math.max(60, Math.min(H * 0.17, 140)), tileH = (n) => Math.max(34, Math.min(tallest(), n.room * speed() - 6));
 const reachOf = (n) => Math.max(LATE, (tileH(n) / 2 + 9) / speed()), untilOf = (n) => n.t + Math.max(reachOf(n), n.len);
 function judge(i, n, c) {
   G.tally[i]++; if (i === 3) G.combo = 0; else { G.score += Math.round(HIT[i][1] * boost(G.combo)); G.base += HIT[i][1]; G.combo++; G.top = Math.max(G.top, G.combo); }

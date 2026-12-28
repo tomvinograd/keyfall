@@ -1,12 +1,12 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 15, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
+const VERSION = 16, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
 const DEMO = { id: 'demo', title: 'First Keys', artist: 'Comes with the game' };
-let S = { songs: [DEMO], best: {}, offset: 0, level: 'easy' };
+let S = { songs: [DEMO], best: {}, offset: 0, speed: 1, level: 'easy' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('keyfall') || '{}') }; } catch {}
 S.songs = S.songs.filter((s) => s.au || s.file || s.id === 'demo'); delete S.pending;   // version 5: only songs the game can hear
 if (!S.v) { for (const k in S.best) if (k.endsWith('/hard')) { S.best[k.slice(0, -4) + 'extreme'] = S.best[k]; delete S.best[k]; } S.v = 1; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 13: the old Hard is called Extreme
@@ -215,6 +215,9 @@ async function openSong(s, file) {
 function levels() { document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = S.level = l; save(); levels(); }; }); }
 const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
 const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
+// how fast the tiles fall: the player's choice, for all songs; the notes stay on the beat
+const pace = (d = 0) => { S.speed = Math.max(0.6, Math.min(2.5, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
+pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
 $('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; await db('readwrite', (t) => { t.delete('tiles:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 

@@ -19,17 +19,13 @@ addEventListener('resize', () => { if (document.body.dataset.screen === 'game') 
 // Song time at a moment of the page clock. The sound clock moves in small steps, so the page clock runs between them.
 function timeAt(perf) { return G.a + (perf - G.b) / 1000; }
 function sync(hard) {
-  const p = performance.now(); let real;
-  if (G.tube) {
-    const v = tubeTime(); if (G.seek !== null && Math.abs(v - G.seek) > Math.abs(v - G.left) && p < G.seekEnd) { G.a = G.seek - G.adj - 0.01; G.b = p; return; }   // the video is still jumping there
-    G.seek = null; real = v - G.adj;
-  } else real = ctx.currentTime - G.start - (ctx.outputLatency || ctx.baseLatency || 0) - G.offset;
+  const p = performance.now(), real = ctx.currentTime - G.start - (ctx.outputLatency || ctx.baseLatency || 0) - G.offset;
   const d = real - timeAt(p);
   if (hard || Math.abs(d) > 0.06) { G.a = real; G.b = p; } else G.a += d * 0.08;
 }
 function reset(o, notes) {
-  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, ask: null, seek: null, adj: 0, hits: [], score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, taps: null, tube: null }, o); setNotes(notes);
-  el('paused').hidden = el('count').hidden = el('sync').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line'; el('tv').hidden = !G.tube; hud(); fit(); return G.mine;
+  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9 }, o); setNotes(notes);
+  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0, room: 9 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0), 0);
@@ -44,54 +40,25 @@ async function startGame({ buffer, notes, level, offset, hue, onEnd }) {
 }
 function go2() { if (G.run) return; G.run = true; sync(true); requestAnimationFrame(frame); }
 
-// A YouTube song. fit(taps) = is the beat found?  make(length) = the tiles.  from() = where the video starts
-function startTube({ id, level, hue, known, fit: found, make, from, onEnd, onError }) {
-  const keep = TV.id === id && TV.ready && TV.p; stopGame(keep);
-  const mine = reset({ level, hue, onEnd, offset: 0, dur: 1e9, tube: { found, make, from } }, []); G.taps = known ? null : []; G.ask = 'play'; G.fresh = true;
-  const begin = () => { if (known) jump(from()); TV.p.playVideo(); setTimeout(() => { if (G.mine === mine && !G.run && TV.state !== 3 && el('paused').hidden) { el('hint').hidden = false; el('hint').textContent = 'Tap the video to start it'; } }, 2500); };
-  const on = (what, v) => {
-    if (G.mine !== mine) return;
-    if (what === 'ready') begin();
-    if (what === 'error') onError(v);
-    if (what !== 'state') return;
-    if (v === 1) {
-      G.counting = null; el('paused').hidden = el('count').hidden = true; G.ask = null;
-      if (G.fresh) { G.fresh = false; if (known) lay(); else { el('hint').hidden = true; el('sync').hidden = false; dots(); } }
-      if (G.notes.length && !G.tally.some(Boolean)) { el('hint').hidden = false; el('hint').textContent = 'Tap a column when its tile reaches the white line'; } else el('hint').hidden = true;
-      go2();
-    } else if (v === 3) { G.run = false; } else if (v === 0) { if (G.taps) { G.run = false; onError('nobeat'); } else finish(); }
-    else if (v === 2) { G.run = false; setTimeout(() => { if (G.mine === mine && TV.state === 2 && !G.ask) pauseGame(); }, 250); }
-  };
-  if (keep) { TV.on = on; TV.p && begin(); if (TV.state === 1) on('state', 1); } else tubeOpen(id, (...x) => TV.on === null || on(...x)).catch(() => G.mine === mine && onError('net'));
-}
-const lay = () => { G.dur = TV.p.getDuration() || 240; setNotes(G.tube.make(G.dur)); hud(); };
-function jump(t) { G.left = tubeTime(); G.seek = t;   // landed = nearer to the new place than to the one it left
-  G.seekEnd = performance.now() + 4000; TV.p.seekTo(t, true); sync(true); }
-function dots() { const n = Math.min(8, G.taps.length); el('dots').replaceChildren(...Array.from({ length: 8 }, (_, i) => { const e = document.createElement('i'); if (i < n) e.className = 'on'; return e; })); if (G.taps.length > 10) el('sync').querySelector('p').textContent = 'Not steady yet. Keep tapping, one tap a beat.'; else el('sync').querySelector('p').textContent = 'As soon as you hear the beat, tap it anywhere down here.'; }
-function tapBeat(t) {
-  if (G.taps.length && t - G.taps.at(-1) > 2.5) G.taps = []; G.taps.push(t); dots();
-  if (G.tube.found(G.taps)) { G.taps = null; el('sync').hidden = true; lay(); jump(G.tube.from()); el('hint').hidden = false; el('hint').textContent = 'Got the beat! Now tap each tile on the white line'; }
-}
-
-function stopGame(keep) { if (G.src) { try { G.src.stop(); } catch {} G.src.disconnect(); G.src = null; } G.on = G.run = false; G.mine = null; if (keep !== true && !(keep && keep.getCurrentTime)) tubeShut(); }
-function pauseGame() { if (!G.on || !el('paused').hidden) return; G.held.forEach((n, c) => n && up(c, G.now)); G.run = false; G.counting = G.ask = null; if (G.tube) { if (TV.ready) TV.p.pauseVideo(); } else ctx.suspend(); el('count').hidden = true; el('paused').hidden = false; el('resume').focus({ preventScroll: true }); }
+function stopGame() { if (G.src) { try { G.src.stop(); } catch {} G.src.disconnect(); G.src = null; } G.on = G.run = false; G.mine = null; }
+function pauseGame() { if (!G.on || !el('paused').hidden) return; G.held.forEach((n, c) => n && up(c, G.now)); G.run = false; G.counting = null; ctx.suspend(); el('count').hidden = true; el('paused').hidden = false; el('resume').focus({ preventScroll: true }); }
 async function resumeGame() {
-  if (!G.on) return; const me = G.counting = Symbol(); G.ask = 'play'; el('paused').hidden = true; el('count').hidden = false;
+  if (!G.on) return; const me = G.counting = Symbol(); el('paused').hidden = true; el('count').hidden = false;
   for (const n of [3, 2, 1]) { el('count').textContent = n; await new Promise((z) => setTimeout(z, 650)); if (G.counting !== me || !G.on) return; }
-  el('count').hidden = true; if (G.tube) { if (!G.taps && G.notes.length) jump(Math.max(0, G.now + G.adj - 1)); TV.p.playVideo(); return; }   // a second back: the video ran on after the pause, and it gives a run-up
+  el('count').hidden = true;
   await ctx.resume(); if (G.counting !== me || !G.on) return; G.counting = null; go2();
 }
-function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs, hits: G.hits, tube: !!G.tube }; stopGame(); done(r); }
+function finish() { const done = G.onEnd, r = { score: G.score, share: G.max ? G.base / G.max : 0, tally: G.tally, top: G.top, errs: G.errs }; stopGame(); done(r); }
 
 function judge(i, n, c) {
   G.tally[i]++; if (i === 3) G.combo = 0; else { G.score += Math.round(HIT[i][1] * boost(G.combo)); G.base += HIT[i][1]; G.combo++; G.top = Math.max(G.top, G.combo); }
   G.fx = G.fx.filter((f) => f.c !== c); G.fx.push({ c, i, at: performance.now() }); if (i < 3 && !calm) for (let k = 0; k < (i ? 5 : 11); k++) G.bits.push({ c, at: performance.now(), x: Math.random() - 0.5, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 300, r: 3 + Math.random() * 5 }); hud();
 }
 function down(c, t) {
-  if (!G.run) return; G.flash[c] = performance.now(); if (G.taps) { tapBeat(t); return; } if (G.seek !== null) return; let n = null;
+  if (!G.run) return; G.flash[c] = performance.now(); let n = null;
   for (let i = G.first; i < G.notes.length; i++) { const o = G.notes[i]; if (o.t > t + LATE) break; if (o.c === c && !o.hit && Math.abs(o.t - t) <= LATE) { n = o; break; } }
   if (!n) { if (t > G.notes[0]?.t - 0.5 && !(G.held[c])) { G.combo = 0; hud(); } return; }   // a tap with no tile only ends the row
-  const e = t - n.t; n.hit = 1; G.errs.push(e); if (G.tube) { G.hits.push([n.t, e + G.adj]); G.adj += e * 0.05; } judge(HIT.findIndex((h) => Math.abs(e) <= h[0]), n, c); if (n.len) { G.held[c] = n; n.from = Math.max(t, n.t); }
+  const e = t - n.t; n.hit = 1; G.errs.push(e); judge(HIT.findIndex((h) => Math.abs(e) <= h[0]), n, c); if (n.len) { G.held[c] = n; n.from = Math.max(t, n.t); }
   if (G.errs.length > 2) el('hint').hidden = true;
 }
 function up(c, t) {
@@ -104,17 +71,17 @@ function hud() { el('score').textContent = G.score.toLocaleString('en'); const s
 function frame() {
   if (!G.run) return; sync(); const t = G.now = timeAt(performance.now());
   while (G.first < G.notes.length && (G.notes[G.first].hit === 2 || G.notes[G.first].hit === 3 || (G.notes[G.first].hit === 1 && !G.notes[G.first].len))) G.first++;
-  if (G.seek === null) for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i]; if (n.t > t - LATE) break; if (!n.hit) { n.hit = 3; judge(3, n, n.c); } }
+  for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i]; if (n.t > t - LATE) break; if (!n.hit) { n.hit = 3; judge(3, n, n.c); } }
   if (G.errs.length > 2 || G.tally[3] > 2) el('hint').hidden = true;
   G.held.forEach((n, c) => { if (n && t >= n.t + n.len) up(c, t); });
-  el('bar').value = G.taps ? 0 : Math.max(0, Math.min(1, t / G.dur)); draw(t);
-  if (!G.taps && G.seek === null && t > G.dur + (G.tube ? -0.3 : 0.4)) { finish(); return; }
+  el('bar').value = Math.max(0, Math.min(1, t / G.dur)); draw(t);
+  if (t > G.dur + 0.4) { finish(); return; }
   requestAnimationFrame(frame);
 }
 
 function draw(t) {
   const g = g2, line = H * LINE, w = W / 4, v = line / FALL[G.level], tall = Math.max(70, Math.min(H * 0.21, 170)), now = performance.now(), y = (s) => line - (s - t) * v;
-  const h = (G.hue ?? 200) + (G.tube || G.dur < 1e8 ? 70 * Math.max(0, Math.min(1, t / G.dur)) : 0), sky = g.createLinearGradient(0, 0, 0, H);   // the colour drifts as the song goes on
+  const h = (G.hue ?? 200) + 70 * Math.max(0, Math.min(1, t / G.dur)), sky = g.createLinearGradient(0, 0, 0, H);   // the colour drifts as the song goes on
   sky.addColorStop(0, `hsl(${h} 62% 20%)`); sky.addColorStop(0.55, `hsl(${h + 18} 66% 44%)`); sky.addColorStop(1, `hsl(${h + 45} 82% 62%)`); g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (let c = 0; c < 4; c++) { const f = G.held[c] ? 0.8 : 1 - (now - G.flash[c]) / 220; if (f > 0) { const b = g.createLinearGradient(0, line, 0, H * 0.15); b.addColorStop(0, `rgba(255,255,255,${0.45 * f})`); b.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = b; g.fillRect(c * w, 0, w, line); } }
   g.fillStyle = 'rgba(255,255,255,.16)'; for (let c = 1; c < 4; c++) g.fillRect(c * w - 0.5, 0, 1, H);

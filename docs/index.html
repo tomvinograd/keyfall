@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; worker-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self' https://www.youtube.com https://open.spotify.com https://itunes.apple.com https://*.itunes.apple.com; img-src 'self' data: https://i.ytimg.com https://*.mzstatic.com https://*.spotifycdn.com https://*.scdn.co; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: https:; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1822">
@@ -22,21 +22,14 @@
   <div id="rain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <header><h1>Keyfall</h1><button id="install" class="small" hidden>Install</button></header>
   <form id="find">
-    <label for="q">Play any song</label>
+    <label for="q">Find a song</label>
     <div class="row"><div class="field"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Song or singer"><button type="button" id="clear" aria-label="Clear" hidden>×</button></div><button class="main">Search</button></div>
   </form>
   <p id="homeMsg" class="msg" role="status" hidden></p>
-  <section id="matches" hidden><ul id="listed" class="hits"></ul><h2 id="moreHead" hidden>More songs <small>You choose the YouTube video</small></h2><ul id="more" class="hits"></ul></section>
-  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><p class="dim">YouTube and Spotify links work in the search box too.</p></section>
+  <section id="matches" hidden><ul id="listed" class="hits"></ul></section>
+  <section id="mine"><h2>Your songs</h2><ul id="songs"></ul><button id="pick">Open a music file</button><h2 id="popularHead" hidden>Popular on Audius</h2><ul id="popular" class="hits"></ul></section>
   <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
-  <footer><button id="pick" class="link">Open a music file</button><button id="about" class="link">About and privacy</button><span id="ver"></span></footer>
-</main>
-<main id="found">
-  <header><button class="back small">Back</button></header>
-  <h1>Which song is it?</h1>
-  <p id="foundMsg" class="dim" role="status"></p>
-  <ul id="hits" class="hits"></ul>
-  <button id="none" class="big" hidden>None of these, I will tap the beat</button>
+  <footer><button id="about" class="link">About and privacy</button><span id="ver"></span></footer>
 </main>
 <main id="song">
   <img id="glow" alt="" aria-hidden="true">
@@ -47,24 +40,15 @@
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button>
   </div>
   <button id="play" class="main big" disabled>Play</button>
-  <button id="rebeat" class="big" hidden>Match the beat again</button>
-  <form id="wholeBox" hidden>
-    <p>1. <a id="ytSearch" class="btn" target="_blank" rel="noopener">Find it on YouTube</a></p>
-    <p>2. Tap Share on the video, then Copy link.</p>
-    <label for="yt">3. Paste the link here</label>
-    <div class="row"><input id="yt" type="text" autocomplete="off" placeholder="YouTube link"><button class="main">Use</button></div>
-  </form>
   <details id="timing"><summary>Sound and tiles not together?</summary><div class="timing"><span>Tile timing <b id="off"></b></span><button id="offLess" class="small" aria-label="Tiles earlier">−</button><button id="offMore" class="small" aria-label="Tiles later">+</button></div><p class="dim">With Bluetooth headphones the sound comes late: press +.</p></details>
-  <a id="apple" target="_blank" rel="noopener" hidden>This song on Apple Music</a>
+  <a id="page" target="_blank" rel="noopener" hidden>This song on Audius</a>
 </main>
 <main id="game">
-  <div id="tv" hidden></div>
   <div id="field">
     <canvas id="board"></canvas>
     <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><b id="score">0</b><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span></div>
     <progress id="bar" max="1" value="0"></progress>
     <p id="hint"></p>
-    <div id="sync" hidden><h2>Tap along with the beat</h2><p>As soon as you hear the beat, tap it anywhere down here.</p><div id="dots"></div></div>
     <div id="count" hidden></div>
     <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button></div>
   </div>
@@ -80,12 +64,10 @@
 <dialog id="how"><h2>Install Keyfall</h2><ol></ol><button class="main big">OK</button></dialog>
 <dialog id="info"><h2>About and privacy</h2>
   <p>Your songs, scores and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
-  <p>Keyfall uses YouTube API Services to play videos. By playing a video you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>. YouTube may collect data when a video opens, see the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</p>
-  <p>Song searches go to Apple, and Spotify links are looked up at Spotify. The tempo comes from Apple Music's song clips. The song list is made from Wikidata.</p>
+  <p>Songs come from <a href="https://audius.co" target="_blank" rel="noopener">Audius</a>, a free music site where artists upload their own work, under its <a href="https://openaudiofoundation.org/open-music-license.pdf" target="_blank" rel="noopener">Open Music License</a>. All rights stay with the artists.</p>
+  <p>Searches go to Audius, and Spotify links are looked up at Spotify.</p>
   <button class="main big">OK</button></dialog>
 <script src="demo.js"></script>
-<script src="whole.js"></script>
-<script src="tube.js"></script>
 <script src="game.js"></script>
 <script src="app.js"></script>
 </body>

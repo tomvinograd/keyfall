@@ -159,22 +159,6 @@ function makeMap(L, level) {
   return out;
 }
 
-// the clip's tiles counted in beats, to repeat over a whole song (whole.js)
-function pattern(L, maps) {
-  const b = L.beats, n = b.length; if (n < 9) return null;
-  let mt = 0, a = 0, q = 0; const mk = (n - 1) / 2; for (const t of b) mt += t / n; b.forEach((t, k) => { a += (k - mk) * (t - mt); q += (k - mk) ** 2; });
-  const len = Math.floor((n - 1) / 16) * 16 || Math.floor((n - 1) / 4) * 4, levels = {};
-  for (const l in maps) {
-    const seen = new Set(); levels[l] = [];
-    for (const o of maps[l]) {
-      let i = 0; while (i + 2 < n && b[i + 1] <= o.t + 0.05) i++;
-      const at = i + Math.round((o.t - b[i]) / (b[i + 1] - b[i]) * L.sub) / L.sub, key = at + '/' + o.c; if (at < 0 || at >= len || seen.has(key)) continue;
-      seen.add(key); levels[l].push({ b: at, c: o.c, len: Math.round(o.len / (a / q) * 4) / 4 });
-    }
-    levels[l].sort((x, y) => x.b - y.b); levels[l].forEach((o, i, all) => { const q = all.slice(i + 1).find((z) => z.b > o.b); if (o.len && q) o.len = Math.min(o.len, q.b - o.b - 0.25); if (o.len < 0.5) o.len = 0; });
-  }
-  return { per: a / q, len, levels };
-}
-const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, maps: m, pattern: pattern(L, m) }; };
-if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, FREE, listen, makeMap, pattern, allMaps };
+const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, maps: m }; };
+if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, FREE, listen, makeMap, allMaps };
 else if (typeof WorkerGlobalScope !== 'undefined') onmessage = (e) => { try { postMessage(allMaps(e.data)); } catch (x) { postMessage({ error: String(x) }); } };

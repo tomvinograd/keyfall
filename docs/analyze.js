@@ -99,9 +99,9 @@ function listen(x) {   // x = one channel at RATE
 // holds = how many tiles may be long, hold = the longest one, in beats
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { gap: 0.3, rate: 1.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.18, hold: 2 },
-  normal: { gap: 0.18, rate: 3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.11, hold: 2 },
-  hard: { gap: 0.11, rate: 5, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.07, hold: 1.5 },
+  easy: { gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.18, hold: 2 },
+  normal: { gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.11, hold: 2 },
+  hard: { gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.07, hold: 1.5 },
 };
 const FREE = 0.18;   // after a long tile: time to lift the finger
 const SAME = 0.3;   // two tiles in one column are never closer than this
@@ -116,6 +116,9 @@ function makeMap(L, level) {
     for (let m = j; m < L.ons.length && L.ons[m].t <= g + r; m++) if (L.ons[m].t >= g - r && (!o || L.ons[m].s > o.s)) o = L.ons[m];
     if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, w: o.s * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
   }
+  // clear notes between those parts get a tile too, exactly where they sound
+  const seen = spots.map((s) => s.t); let y = 0;
+  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, w: o.s * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
   // 2. in every stretch of 4 beats take the strongest ones; busy parts of the song get more tiles
   const avg = L.ons.reduce((a, o) => a + o.s, 0) / (L.dur || 1), notes = [];
   for (let i = 0; i + 1 < beats.length; i += 4) {
@@ -141,11 +144,11 @@ function makeMap(L, level) {
     if (o.t - last[c] < SAME || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= SAME).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
-    // 4. long tiles: the sound carries on. Nothing else comes while one is held; weaker notes in that time are left out
+    // 4. long tiles: one sound that carries on. Never over another note, also not one this level leaves out
     let gap = (next ? next.t : L.dur) - o.t, len = 0;
     if (holds < 1 + out.length * C.holds && (o.main || gap > o.beat * 0.9)) {
       const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
-      const start = e(o.t, o.t + 0.12), wall = notes.slice(i + 1).find((q) => q.s > o.s * 1.7 && q.t > o.t + 0.3), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
+      const start = e(o.t, o.t + 0.12), wall = L.ons.find((q) => q.t > o.t + 0.06), room = Math.min(o.beat * C.hold, (wall ? wall.t : L.dur) - o.t - FREE); let on = 0.1;
       while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
       on = Math.min(on, room); if (on > Math.max(0.45, o.beat * 0.7)) { len = on; holds++; quiet = o.t + len + FREE; gap = len + FREE; }
     }

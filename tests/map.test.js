@@ -1,5 +1,5 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
-const { listen, makeMap, LEVELS, SAME } = require('../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
+const { listen, makeMap, LEVELS, SAME } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
 if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd']) require('child_process').execFile(process.execPath, [__filename, String(a)], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 const alone = (m, rest) => m.every((h) => !h.len || m.every((n) => n === h || n.t + n.len < h.t || n.t > h.t + h.len + rest));
@@ -15,12 +15,19 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + SAME - 1e-6) clash++; }
     const long = m.filter((n) => n.len);
     check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.17), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
+    const T = m.map((n) => n.t), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.85 }[lv];
+    check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
 }
 if (only === 'odd') {
   const organ = new Float32Array(22050 * 24); for (let n = 0; n < 24; n++) for (let i = 0; i < 21600; i++) { const s = i / 22050, f = [220, 330, 262, 392][n % 4]; organ[n * 22050 + i] = (Math.sin(6.2832 * f * s) + 0.5 * Math.sin(12.566 * f * s)) * 0.3 * Math.min(1, s * 200, (21600 - i) / 300); }
   for (const lv in LEVELS) { const m = makeMap(listen(organ), lv), l = m.filter((n) => n.len); check(`  ${lv}: sounds that last become long tiles`, l.length >= 2 && alone(m, 0.17), `${l.length} of ${m.length}`); }
+}
+if (only === 'odd') {   // a long sound with a softer short note in the middle of every second one
+  const x = new Float32Array(22050 * 24), soft = []; const add = (t, f, len, v) => { for (let i = 0; i < len * 22050; i++) { const s = i / 22050; x[Math.round(t * 22050) + i] += Math.sin(6.2832 * f * s) * v * Math.min(1, s * 200, (len - s) * 70); } };
+  for (let n = 0; n < 24; n++) { add(n, [220, 330, 262, 392][n % 4], 0.98, 0.35); if (n % 2) { add(n + 0.5, 880, 0.15, 0.15); soft.push(n + 0.5); } }
+  for (const lv in LEVELS) { const m = makeMap(listen(x), lv), over = m.filter((n) => n.len && soft.some((t) => t > n.t + 0.05 && t < n.t + n.len + 0.05)); check(`  ${lv}: a long tile never covers a short note`, !over.length && m.some((n) => n.len), `${over.length} covered, ${m.filter((n) => n.len).length} long`); }
 }
 if (only === 'odd') for (const [t, x] of [['silence', new Float32Array(22050 * 10)], ['empty', new Float32Array(10)], ['a steady hum', Float32Array.from({ length: 22050 * 12 }, (_, i) => Math.sin(i / 20) * 0.3)]]) {
   const L = listen(x); check(t + ' does not break it', Object.keys(LEVELS).every((l) => Array.isArray(makeMap(L, l))));

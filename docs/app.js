@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 27, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 28, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -32,7 +32,7 @@ function pic(s) { const p = document.createElement(s.art ? 'img' : 'span'); p.cl
 function row(s, side, tap) {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), a = document.createElement('span'), e = document.createElement('em');
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist + (s.kept ? ' · Downloaded' : ''); e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b);
-  if (s.au && side.includes(':')) { const d = document.createElement('button'); d.className = 'dl'; d.dataset.id = s.id; d.dataset.name = s.title; d.onclick = () => download(s); li.append(d); } return li;
+  if (s.au && side.includes(':')) { const d = document.createElement('button'); d.className = 'dl'; d.dataset.id = s.id; d.dataset.name = s.title; d.onclick = () => getOrCancel(s); li.append(d); } return li;
 }
 const bestOf = (s) => ['mine', 'extreme', 'hard', 'normal', 'easy'].map((l) => [l, S.best[s.id + '/' + l]]).find((x) => x[1]);
 function songsList() { $('songs').replaceChildren(...S.songs.map((s) => { const b = bestOf(s); return row(s, b ? `${LV[b[0]]} ${b[1].toLocaleString('en')}` : '', () => openSong(s)); })); }
@@ -120,11 +120,15 @@ if (/Android/.test(navigator.userAgent) && !APP) $('ngShare').hidden = $('app').
 if (APP) $('ngFile').hidden = true;
 // what the Android app tells the page: a song is coming from Newgrounds or from the Share menu, or a link was shared
 const fromPhone = {
-  loading(name, p) { $('ng').hidden = true; phoneLoad = `Downloading ${fileTitle(name)}… ${p}%`; loadLook(); },
-  failed(name, why) { phoneLoad = ''; loadLook(); say('homeMsg', `“${fileTitle(name)}” did not arrive. ${why}`); },
+  name: '', off: new Set(),   // off = cancelled ones: the app cannot stop them, so they are thrown away when they arrive
+  loading(name, p) { if (p === 0) this.off.delete(name); if (this.off.has(name)) return; $('ng').hidden = true; this.name = name; phoneLoad = `Downloading ${fileTitle(name)}… ${p}%`; loadLook(); },
+  cancel() { this.off.add(this.name); phoneLoad = ''; loadLook(); },
+  failed(name, why) { if (this.off.delete(name)) return; phoneLoad = ''; loadLook(); say('homeMsg', `“${fileTitle(name)}” did not arrive. ${why}`); },
   text(t) { if (at() !== 'home') return; $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); },
   async song(name, file) {
+    if (this.off.delete(name)) { APP.done(file); return; }
     let f; try { const r = await fetch('from-phone/' + file); if (!r.ok) throw 0; f = new File([await r.blob()], name); } catch { this.failed(name, 'Try again.'); return; }
+    if (this.off.delete(name)) { APP.done(file); return; }
     APP.done(file); phoneLoad = ''; loadLook(); if (at() !== 'game' && at() !== 'edit') { addFile(f); return; }
     const s = newFile(f);   // never in the middle of a game or of editing: it waits in Your songs
     if (!(await known(f).catch(() => null))) try { await db('readwrite', (t) => t.put(f, s.id)); S.songs.unshift(s); save(); } catch { say('homeMsg', 'There is not enough room on this device for the song.'); }
@@ -177,22 +181,29 @@ async function bytesOf(s, file) {
 }
 async function download(s) {
   s = S.songs.find((q) => q.id === s.id) || s; if (s.kept || (loads.get(s.id) || {}).keep) return;
-  let L = loads.get(s.id); if (!L && got && got.id === s.id) { L = { s, pct: 99, done: Promise.resolve(got.blob), stop: new AbortController() }; loads.set(s.id, L); } L = L || load(s); L.keep = true; loadLook(); say('homeMsg');
+  let L = loads.get(s.id); if (!L && got && got.id === s.id) { L = { s, pct: 99, done: Promise.resolve(got.blob), stop: new AbortController() }; loads.set(s.id, L); } L = L || load(s); const mine = (L.keep = { at: performance.now() }), off = () => L.keep !== mine; loadLook(); say('homeMsg');   // off = cancelled meanwhile
   try {
-    const b = await L.done; try { await db('readwrite', (t) => t.put(b, s.id)); } catch { throw new Error('room'); }
+    const b = await L.done; if (off()) { if (!L.keep && loads.get(s.id) === L) loads.delete(s.id); return; }
+    try { await db('readwrite', (t) => t.put(b, s.id)); } catch { throw new Error('room'); }
+    if (off()) { if (!L.keep) await db('readwrite', (t) => t.delete(s.id)).catch(() => {}); return; }
     s.kept = true; if (!S.songs.some((q) => q.id === s.id)) S.songs.unshift(s); save(); lasting();
-  } catch (e) { const why = `“${s.title}” did not download. ` + (e.message === 'room' ? 'There is not enough room on this device.' : trouble(e)); say('homeMsg', why); if (at() === 'song' && cur.s.id === s.id) say('songMsg', why); }
+  } catch (e) { if (off()) return; const why = `“${s.title}” did not download. ` + (e.message === 'room' ? 'There is not enough room on this device.' : trouble(e)); say('homeMsg', why); if (at() === 'song' && cur.s.id === s.id) say('songMsg', why); }
   if (loads.get(s.id) === L) loads.delete(s.id); loadLook(); if (at() === 'home') songsList();
   if (s.kept && at() === 'home' && ![...loads.values()].some((x) => x.keep) && document.activeElement !== $('q')) openSong(s);   // ready: straight to its Play button, unless you are busy
 }
+function cancel(id) {   // a song that is being opened right now still needs its transfer: then only the keeping stops
+  const L = loads.get(id); if (!L) return; L.keep = false; if (at() !== 'song' || cur.s.id !== id || cur.buf) { loads.delete(id); L.stop.abort(); } loadLook();
+}
+const getOrCancel = (s) => { const L = loads.get(s.id); if (!L || !L.keep) download(s); else if (performance.now() - L.keep.at > 600) cancel(s.id); };   // one button; the second tap of a double tap does not cancel
+$('loading').lastElementChild.onclick = () => { const on = [...loads.values()].filter((L) => L.keep); if (on.length) on.forEach((L) => cancel(L.s.id)); else if (phoneLoad) fromPhone.cancel(); };
 function loadLook() {   // every place that shows a download
   offer();
-  for (const b of document.querySelectorAll('.dl')) { const L = loads.get(b.dataset.id), kept = S.songs.some((q) => q.id === b.dataset.id && q.kept), on = L && L.keep; b.className = 'dl' + (kept ? ' done' : on ? ' on' : ''); b.textContent = on ? L.pct + '%' : ''; b.disabled = !!(kept || on); b.setAttribute('aria-label', (kept ? 'Downloaded: ' : on ? 'Downloading: ' : 'Download: ') + b.dataset.name); }
-  const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length && !phoneLoad; $('loading').textContent = phoneLoad && !on.length ? phoneLoad : on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
-  if (at() !== 'song' || !cur) return; const s = cur.s, L = loads.get(s.id), kept = s.kept; $('keep').textContent = kept ? 'Downloaded, works offline' : L && L.keep ? `Downloading… ${L.pct}%` : 'Download'; $('keep').disabled = !!(kept || (L && L.keep));
+  for (const b of document.querySelectorAll('.dl')) { const L = loads.get(b.dataset.id), kept = S.songs.some((q) => q.id === b.dataset.id && q.kept), on = L && L.keep; b.className = 'dl' + (kept ? ' done' : on ? ' on' : ''); b.textContent = on ? L.pct + '%' : ''; b.disabled = kept; b.setAttribute('aria-label', (kept ? 'Downloaded: ' : on ? `Cancel download, ${L.pct}%: ` : 'Download: ') + b.dataset.name); }
+  const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length && !phoneLoad; $('loading').lastElementChild.textContent = on.length > 1 ? 'Cancel all' : 'Cancel'; $('loading').firstElementChild.textContent = phoneLoad && !on.length ? phoneLoad : on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
+  if (at() !== 'song' || !cur) return; const s = cur.s, L = loads.get(s.id), kept = s.kept; $('keep').textContent = kept ? 'Downloaded, works offline' : L && L.keep ? `Cancel download, ${L.pct}%` : 'Download'; $('keep').disabled = !!kept;
   if (L && !cur.maps && /^Getting the song/.test($('songMsg').textContent)) say('songMsg', `Getting the song… ${L.pct}%`);
 }
-$('keep').onclick = () => download(cur.s);
+$('keep').onclick = () => getOrCancel(cur.s);
 function head(s) {
   $('title').textContent = s.title; $('artist').textContent = s.artist; $('title').dir = $('artist').dir = 'auto'; $('art').replaceChildren(pic(s)); paint(s);
   $('glow').hidden = !s.art; $('glow').onerror = () => ($('glow').hidden = true); if (s.art) $('glow').src = s.art; $('page').hidden = !s.page; if (s.page) $('page').href = s.page;
@@ -234,7 +245,7 @@ document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))
 G.knows = { slide: !!S.slides, flick: !!S.flicks }; G.learnt = (k) => { S[k + 's'] = true; save(); };   // the first slide and the first flick are explained
 const shake = () => { G.buzz = S.buzz; $('shake').querySelector('b').textContent = S.buzz ? 'on' : 'off'; $('shake').querySelector('button').textContent = S.buzz ? 'Turn off' : 'Turn on'; };
 $('shake').querySelector('button').onclick = () => { S.buzz = !S.buzz; save(); shake(); buzz(30); }; $('shake').hidden = !navigator.vibrate; shake();
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { L.keep = false; loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), art: cur.s.art, buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }

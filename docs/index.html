@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https://open.spotify.com https://itunes.apple.com https://*.itunes.apple.com; img-src 'self' data: https://*.mzstatic.com https://*.spotifycdn.com https://*.scdn.co; style-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
-<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; worker-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self' https://www.youtube.com https://open.spotify.com https://itunes.apple.com https://*.itunes.apple.com; img-src 'self' data: https://i.ytimg.com https://*.mzstatic.com https://*.spotifycdn.com https://*.scdn.co; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#17120f">
+<meta name="theme-color" content="#0c1822">
 <meta name="description" content="Pick a song and play it as falling piano tiles.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,45 +14,62 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="home">
 <main id="home">
+  <div id="rain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <header><h1>Keyfall</h1><button id="install" class="small" hidden>Install</button></header>
   <form id="find">
-    <label for="q">Spotify link or song name</label>
+    <label for="q">Play any song</label>
     <div class="row"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Paste a link, or type a song"><button class="main">Find</button></div>
+    <p class="dim">A YouTube link plays the whole song. Spotify links and song names work too.</p>
   </form>
-  <p class="or">Songs found this way play as a 30-second clip. For a whole song, <button id="pick" class="link">open a music file</button> from this device.</p>
-  <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
   <p id="homeMsg" class="msg" role="status" hidden></p>
   <h2>Your songs</h2>
-  <ul id="songs" class="list"></ul>
-  <footer id="ver"></footer>
+  <ul id="songs"></ul>
+  <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
+  <footer><button id="pick" class="link">Open a music file</button><button id="about" class="link">About and privacy</button><span id="ver"></span></footer>
 </main>
 <main id="found">
-  <header><button class="back small">Back</button><h2>Which one?</h2></header>
-  <p id="foundMsg" class="msg" role="status"></p>
-  <ul id="hits" class="list"></ul>
+  <header><button class="back small">Back</button></header>
+  <h1>Which song is it?</h1>
+  <p id="foundMsg" class="dim" role="status"></p>
+  <ul id="hits"></ul>
+  <button id="none" class="big" hidden>None of these, I will tap the beat</button>
 </main>
 <main id="song">
+  <img id="glow" alt="" aria-hidden="true">
   <header><button class="back small">Back</button><button id="forget" class="small">Remove</button></header>
-  <div class="card"><img id="cover" alt=""><h1 id="title"></h1><p id="artist"></p><a id="apple" target="_blank" rel="noopener" hidden>Clip from Apple Music: hear the whole song</a></div>
+  <div class="card"><div id="art"></div><h1 id="title"></h1><p id="artist"></p><p id="kind"></p></div>
   <p id="songMsg" class="msg" role="status" hidden></p>
   <div id="levels" role="radiogroup" aria-label="Difficulty">
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button>
   </div>
   <button id="play" class="main big" disabled>Play</button>
-  <div class="timing"><span>Tile timing <b id="off"></b></span><button id="offLess" class="small" aria-label="Tiles earlier">−</button><button id="offMore" class="small" aria-label="Tiles later">+</button></div>
-  <p class="dim">Sound arriving after the tiles, as with Bluetooth headphones? Press +.</p>
+  <button id="rebeat" class="big" hidden>Match the beat again</button>
+  <button id="whole" class="big" hidden>Play the whole song</button>
+  <form id="wholeBox" hidden>
+    <p>1. <a id="ytSearch" class="btn" target="_blank" rel="noopener">Find it on YouTube</a></p>
+    <p>2. Tap Share on the video, then Copy link.</p>
+    <label for="yt">3. Paste the link here</label>
+    <div class="row"><input id="yt" type="text" autocomplete="off" placeholder="YouTube link"><button class="main">Use</button></div>
+  </form>
+  <details id="timing"><summary>Sound and tiles not together?</summary><div class="timing"><span>Tile timing <b id="off"></b></span><button id="offLess" class="small" aria-label="Tiles earlier">−</button><button id="offMore" class="small" aria-label="Tiles later">+</button></div><p class="dim">With Bluetooth headphones the sound comes late: press +.</p></details>
+  <a id="apple" target="_blank" rel="noopener" hidden>Clip from Apple Music</a>
 </main>
 <main id="game">
-  <canvas id="board"></canvas>
-  <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><div><b id="score">0</b><span id="combo"></span></div><span id="pct"></span></div>
-  <progress id="bar" max="1" value="0"></progress>
-  <p id="hint">Tap a column when its tile reaches the red line</p>
-  <div id="count" hidden></div>
-  <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button></div>
+  <div id="tv" hidden></div>
+  <div id="field">
+    <canvas id="board"></canvas>
+    <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><b id="score">0</b><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span></div>
+    <progress id="bar" max="1" value="0"></progress>
+    <p id="hint"></p>
+    <div id="sync" hidden><h2>Tap along with the beat</h2><p>As soon as you hear the beat, tap it anywhere down here.</p><div id="dots"></div></div>
+    <div id="count" hidden></div>
+    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button></div>
+  </div>
 </main>
 <main id="end">
   <p id="endSong"></p>
@@ -63,7 +80,14 @@
   <button id="again" class="main big">Play again</button><button id="done" class="big">Choose another song</button>
 </main>
 <dialog id="how"><h2>Install Keyfall</h2><ol></ol><button class="main big">OK</button></dialog>
+<dialog id="info"><h2>About and privacy</h2>
+  <p>Your songs, scores and music files stay on this device. Keyfall has no accounts and collects nothing.</p>
+  <p>Keyfall uses YouTube API Services to play videos. By playing a video you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>. YouTube may collect data when a video opens, see the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</p>
+  <p>Song searches go to Apple, and Spotify links are looked up at Spotify. Song clips are from Apple Music.</p>
+  <button class="main big">OK</button></dialog>
 <script src="demo.js"></script>
+<script src="whole.js"></script>
+<script src="tube.js"></script>
 <script src="game.js"></script>
 <script src="app.js"></script>
 </body>

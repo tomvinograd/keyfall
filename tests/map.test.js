@@ -12,8 +12,23 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     const near = off.filter((o) => Math.abs(o) < 25).length / off.length, real = m.filter((n) => d.times.some((t) => Math.abs(t - n.t) < 0.03)).length / m.length;
     check(`  ${lv}: tiles on real notes, in time`, near > 0.95 && real > 0.95 && Math.abs(mean) < 6, `${m.length} tiles, ${(m.length / L.dur).toFixed(1)}/s, mean ${mean.toFixed(1)} ms, near ${(near * 100).toFixed(0)}%, real ${(real * 100).toFixed(0)}%, long ${m.filter((n) => n.len).length}, columns ${[0, 1, 2, 3].map((c) => m.filter((n) => n.c === c).length)}`);
     let clash = 0; for (let c = 0; c < 4; c++) { const q = m.filter((n) => n.c === c); for (let i = 1; i < q.length; i++) if (q[i].t < q[i - 1].t + q[i - 1].len + SAME - 1e-6) clash++; }
+    const long = m.filter((n) => n.len), fingers = Math.max(...m.map((n) => m.filter((o) => o.t <= n.t + 1e-6 && (o === n || o.t + Math.max(o.len, 0.01) > n.t)).length));
+    check(`  ${lv}: long tiles, never more than two fingers`, (lv === 'easy' || long.length >= m.length * 0.05) && fingers <= 2, `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${fingers} fingers`);
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
+}
+if (only === 'odd') {
+  const { tapFit, spread, mend, onBeat } = require('../docs/whole.js'), { allMaps } = require('../docs/analyze.js'); let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, wob = (ms) => (rnd() + rnd() + rnd() - 1.5) * ms / 500;
+  for (const bpm of [84, 127]) {
+    const pt = allMaps(demoTune(22050, bpm).x).pattern, per = 60 / bpm, near = [0.5, 1, 2].map((k) => k * per).sort((a, b) => Math.abs(a - pt.per) - Math.abs(b - pt.per))[0];
+    check(`${bpm} bpm: tempo exact enough for a whole song`, Math.abs(pt.per / near - 1) * 240 < 0.08, (Math.abs(pt.per / near - 1) * 240000).toFixed(0) + ' ms off after 4 minutes');
+    for (const k of [0.5, 1, 2]) { const taps = Array.from({ length: 8 }, (_, i) => 20.123 + i * pt.per * k + wob(35)), f = tapFit(taps, pt.per); const d = f && Math.abs(onBeat([f.phase - 20.123], pt.per * Math.min(1, k)).phase); check(`${bpm} bpm: 8 shaky taps, every ${k} beat, find the beat`, f && Math.min(d, pt.per * Math.min(1, k) - d) < 0.03, f && (Math.min(d, pt.per * Math.min(1, k) - d) * 1000).toFixed(0) + ' ms'); }
+    check(`${bpm} bpm: random taps are not taken`, !tapFit(Array.from({ length: 8 }, (_, i) => i * pt.per * 1.37 + rnd() * 0.3), pt.per));
+    const own = tapFit(Array.from({ length: 16 }, (_, i) => 5 + i * 0.52 + wob(30)), 0); check('no clip: 16 taps give the tempo', own && Math.abs(own.per / 0.52 - 1) < 0.02, own && own.per.toFixed(3));
+    for (const lv in LEVELS) { const m = spread(pt, lv, { per: pt.per, phase: 0.2 }, 10, 230), c = [0, 1, 2, 3].map((q) => m.filter((n) => n.c === q)), clash = c.reduce((s, q) => s + q.filter((n, i) => i && n.t < q[i - 1].t + q[i - 1].len + 0.23).length, 0), hole = Math.max(...m.slice(1).map((n, i) => n.t - m[i].t)); check(`  ${lv}: fills the whole song`, !clash && m[0].t >= 10 && m[0].t < 13 && m.at(-1).t > 224 && m.at(-1).t < 230 && hole < 5 && m.every((n, i) => !i || n.t >= m[i - 1].t), `${m.length} tiles, longest pause ${hole.toFixed(1)} s, ${m.filter((n) => n.len).length} long`); }
+  }
+  const real = { per: 0.5, phase: 0.1 }, wrong = { per: 0.5005, phase: 0.13 }, fixed = mend(wrong, Array.from({ length: 300 }, (_, i) => { const k = 10 + i, t = wrong.phase + k * wrong.per; return [t, real.phase + k * real.per - t + wob(40)]; }));
+  check('a beat that runs away is mended after a game', Math.abs(fixed.phase + 400 * fixed.per - (real.phase + 400 * real.per)) < 0.03, fixed.per.toFixed(5));
 }
 if (only === 'odd') for (const [t, x] of [['silence', new Float32Array(22050 * 10)], ['empty', new Float32Array(10)], ['a steady hum', Float32Array.from({ length: 22050 * 12 }, (_, i) => Math.sin(i / 20) * 0.3)]]) {
   const L = listen(x); check(t + ' does not break it', Object.keys(LEVELS).every((l) => Array.isArray(makeMap(L, l))));

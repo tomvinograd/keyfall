@@ -96,13 +96,14 @@ function listen(x) {   // x = one channel at RATE
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub };
 }
 
+// holds = how many tiles may be long, over = other tiles may come while one is held (for the other thumb)
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { gap: 0.3, rate: 1.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0 },
-  normal: { gap: 0.18, rate: 3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06 },
-  hard: { gap: 0.11, rate: 5, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12 },
+  easy: { gap: 0.3, rate: 1.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, over: false },
+  normal: { gap: 0.18, rate: 3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.28, over: true },
+  hard: { gap: 0.11, rate: 5, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.2, over: true },
 };
-const SAME = 0.22;   // two tiles in one column are never closer than this
+const SAME = 0.3;   // two tiles in one column are never closer than this
 
 function makeMap(L, level) {
   const C = LEVELS[level], { beats, sub } = L, spots = [];
@@ -137,11 +138,14 @@ function makeMap(L, level) {
     if (o.t - last[c] < SAME || (c === prev && last.filter((t) => t > -9).length && out.length > 1 && out[out.length - 2].c === c)) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= SAME).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
-    // 4. long tiles: the sound carries on and nothing else comes for a beat or more
+    // 4. long tiles: the sound carries on. Alone on easy; on the other levels the next tiles may come beside them
     const gap = (next ? next.t : L.dur) - o.t; let len = 0;
-    if (gap > Math.max(0.55, o.beat * 0.95) && holds <= out.length * 0.3) {
+    if (o.t > heldTo + 0.1 && holds < 1 + out.length * C.holds && (o.main || gap > o.beat * 0.9)) {
       const e = (a, b) => { let s = 0, m = 0; for (let k = Math.round(a / FRAME); k < b / FRAME; k++) { s += L.loud[k] || 0; m++; } return s / (m || 1); };
-      const cut = Math.min(gap - 0.22, o.beat * 3); if (cut > 0.35 && e(o.t + cut * 0.6 - 0.02, o.t + cut) > 0.4 * e(o.t, o.t + 0.12)) { len = cut; holds++; }
+      const start = e(o.t, o.t + 0.12), room = C.over ? Math.min(o.beat * 2, L.dur - o.t - 0.1) : Math.min(gap - 0.16, o.beat * 4); let on = 0.1;
+      while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
+      on = Math.min(on, room); if (C.over && gap > o.beat) on = Math.min(on, gap - 0.12);
+      if (on > Math.max(0.4, o.beat * 0.6)) { len = on; holds++; }
     }
     out.push({ t: o.t, c, len }); last[c] = o.t + len;
     // 5. two at once on the strongest beats
@@ -153,6 +157,22 @@ function makeMap(L, level) {
   return out;
 }
 
-const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, maps: m }; };
-if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, listen, makeMap, allMaps };
+// the clip's tiles counted in beats, to repeat over a whole song (whole.js)
+function pattern(L, maps) {
+  const b = L.beats, n = b.length; if (n < 9) return null;
+  let mt = 0, a = 0, q = 0; const mk = (n - 1) / 2; for (const t of b) mt += t / n; b.forEach((t, k) => { a += (k - mk) * (t - mt); q += (k - mk) ** 2; });
+  const len = Math.floor((n - 1) / 16) * 16 || Math.floor((n - 1) / 4) * 4, levels = {};
+  for (const l in maps) {
+    const seen = new Set(); levels[l] = [];
+    for (const o of maps[l]) {
+      let i = 0; while (i + 2 < n && b[i + 1] <= o.t + 0.05) i++;
+      const at = i + Math.round((o.t - b[i]) / (b[i + 1] - b[i]) * L.sub) / L.sub, key = at + '/' + o.c; if (at < 0 || at >= len || seen.has(key)) continue;
+      seen.add(key); levels[l].push({ b: at, c: o.c, len: Math.round(o.len / (a / q) * 4) / 4 });
+    }
+    levels[l].sort((x, y) => x.b - y.b);
+  }
+  return { per: a / q, len, levels };
+}
+const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, maps: m, pattern: pattern(L, m) }; };
+if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, SAME, listen, makeMap, pattern, allMaps };
 else if (typeof WorkerGlobalScope !== 'undefined') onmessage = (e) => { try { postMessage(allMaps(e.data)); } catch (x) { postMessage({ error: String(x) }); } };

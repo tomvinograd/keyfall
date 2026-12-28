@@ -5,16 +5,17 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: https:; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c1822">
+<meta name="theme-color" content="#0a0d16">
 <meta name="description" content="Pick a song and play it as falling piano tiles.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Keyfall">
 <title>Keyfall</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon2-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon2.png">
 <link rel="preload" href="rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="unbounded.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="home">
@@ -57,7 +58,7 @@
     <progress id="bar" max="1" value="0"></progress>
     <p id="hint"></p>
     <div id="count" hidden></div>
-    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div></div>
+    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div><div class="timing" id="shake"><p>Vibrate on a hit <b></b></p><button></button></div></div>
   </div>
 </main>
 <main id="edit">
@@ -84,6 +85,7 @@
   <button class="main big">OK</button></dialog>
 <script src="demo.js"></script>
 <script src="game.js"></script>
+<script src="scene.js"></script>
 <script src="app.js"></script>
 <script src="edit.js"></script>
 </body>

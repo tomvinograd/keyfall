@@ -1,12 +1,12 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 24, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 25, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
 const DEMO = { id: 'demo', title: 'First Keys', artist: 'Comes with the game' };
-let S = { songs: [DEMO], best: {}, offset: 0, speed: 1, level: 'easy' };
+let S = { songs: [DEMO], best: {}, offset: 0, speed: 1, level: 'easy', buzz: true };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('keyfall') || '{}') }; } catch {}
 S.songs = S.songs.filter((s) => s.au || s.file || s.id === 'demo'); delete S.pending;   // version 5: only songs the game can hear
 if (!S.v) { for (const k in S.best) if (k.endsWith('/hard')) { S.best[k.slice(0, -4) + 'extreme'] = S.best[k]; delete S.best[k]; } S.v = 1; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 13: the old Hard is called Extreme
@@ -21,14 +21,14 @@ const db = (mode, f) => new Promise((ok, no) => {
 const at = () => document.body.dataset.screen;
 function go(s) { if (at() === 'home' && s !== 'home') history.pushState(1, ''); document.body.dataset.screen = s; scrollTo(0, 0); if (s === 'home') songsList(); }
 const home = () => { if (history.state === 1) history.back(); else { leave(); go('home'); } };
-const paint = (s) => document.documentElement.style.setProperty('--h', s ? hueOf(s) : 200);
-const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 14 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
+const tint = (e, h) => { e.style.setProperty('--h', h); e.style.setProperty('--r', dusk(h)); }, paint = (s) => tint(document.documentElement, hueOf(s || S.songs[0] || DEMO));   // the home screen has the colour of the last song
+const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 200 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
 function leave() { trial = null; paint(); stopGame(); if (ctx) ctx.suspend(); want = null; drop(); }
 addEventListener('popstate', () => { if (at() === 'edit') { history.pushState(1, ''); closeEditor(); } else if (at() === 'game' && trial !== null && !$('paused').hidden) { history.pushState(1, ''); tried(); } else if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = home));
 const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
 
-function pic(s) { const p = document.createElement(s.art ? 'img' : 'span'); p.className = 'pic'; if (s.art) { p.src = s.art; p.alt = ''; p.loading = 'lazy'; p.onerror = () => p.replaceWith(pic({ ...s, art: '', hue: hueOf(s) })); } p.style.setProperty('--h', hueOf(s)); return p; }
+function pic(s) { const p = document.createElement(s.art ? 'img' : 'span'); p.className = 'pic'; if (s.art) { p.src = s.art; p.alt = ''; p.loading = 'lazy'; p.onerror = () => p.replaceWith(pic({ ...s, art: '', hue: hueOf(s) })); } tint(p, hueOf(s)); return p; }
 function row(s, side, tap) {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), a = document.createElement('span'), e = document.createElement('em');
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist + (s.kept ? ' · Downloaded' : ''); e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b);
@@ -231,15 +231,21 @@ const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); s
 const pace = (d = 0) => { S.speed = Math.max(0.4, Math.min(2, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
 pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
+const shake = () => { G.buzz = S.buzz; $('shake').querySelector('b').textContent = S.buzz ? 'on' : 'off'; $('shake').querySelector('button').textContent = S.buzz ? 'Turn off' : 'Turn on'; };
+$('shake').querySelector('button').onclick = () => { S.buzz = !S.buzz; save(); shake(); buzz(30); }; $('shake').hidden = !navigator.vibrate; shake();
 $('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = cur.maps && cur.maps.mine ? 'Tap again to remove it and your map' : 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (making.has(s.id)) making.get(s.id).stop(); await db('readwrite', (t) => { t.delete('tiles:' + s.id); t.delete('mine:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
-function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
+function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), art: cur.s.art, buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }
 $('play').onclick = $('again').onclick = play; $('again1').onclick = () => (trial === null ? play() : tryOut()); $('pause').onclick = pauseGame; $('resume').onclick = resumeGame; $('quit').onclick = () => (trial === null ? home() : tried()); $('done').onclick = home;
+function countUp(to) {   // the score runs up to its number, then lands
+  const e = $('endScore'), me = (e.me = Symbol()), t0 = performance.now(), show = (n) => (e.textContent = n.toLocaleString('en')); e.classList.remove('done'); if (calm) { show(to); return; }
+  const step = () => { if (e.me !== me) return; const p = Math.min(1, (performance.now() - t0) / 1000); show(Math.round(to * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(step); else { e.classList.add('done'); buzz(20); } }; step();
+}
 function result(r) {
   const k = cur.s.id + '/' + level, old = S.best[k] || 0, all = r.tally[3] === 0, n = STARS.filter((x) => r.share >= x).length;
   if (r.score > old) { S.best[k] = r.score; save(); }
-  $('endSong').textContent = `${cur.s.title}, ${LV[level]}`; $('endScore').textContent = r.score.toLocaleString('en');
+  $('endSong').textContent = `${cur.s.title}, ${LV[level]}`; countUp(r.score);
   $('stars').replaceChildren(...[0, 1, 2].map((i) => { const e = document.createElement('i'); if (i < n) e.className = 'on'; return e; })); $('stars').setAttribute('aria-label', n + ' of 3 stars');
   $('best').textContent = all ? 'Every tile hit!' : r.score > old ? (old ? 'New best score' : '') : 'Best ' + old.toLocaleString('en');
   $('tally').replaceChildren(...['Perfect', 'Great', 'Good', 'Missed'].map((t, i) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = r.tally[i]; d.append(a, b); return d; }));
@@ -270,6 +276,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { reg = r; watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing)); }).catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); }); addEventListener('online', () => look()); $('ver').onclick = () => look(true);   // also when you come back to an app that stayed open
 }
-songsList(); popular();
+paint(); songsList(); popular();
 { const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
 if (APP) APP.ready();

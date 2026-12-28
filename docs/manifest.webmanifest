@@ -1,10 +1,10 @@
 {
   "id": "./", "name": "Keyfall", "short_name": "Keyfall", "description": "Pick a song and play it as falling piano tiles.",
-  "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#0c1822", "theme_color": "#0c1822",
+  "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#0a0d16", "theme_color": "#0a0d16",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icon2-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon2-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "share_target": { "action": "./share", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "title", "text": "text", "url": "url",
     "files": [{ "name": "file", "accept": ["audio/*", ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac"] }] } }

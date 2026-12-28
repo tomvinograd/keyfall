@@ -1,6 +1,6 @@
 // Keeps the game's own files on the device, so it opens at once and with no network. Downloaded songs are kept by app.js, not here.
 // A change to the game = a new number here and in app.js (VERSION).
-const CACHE = 'keyfall-22', FILES = ['./', 'style.css', 'demo.js', 'game.js', 'rubik-latin.woff2', 'rubik-hebrew.woff2', 'app.js', 'edit.js', 'analyze.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'keyfall-23', FILES = ['./', 'style.css', 'demo.js', 'game.js', 'rubik-latin.woff2', 'rubik-hebrew.woff2', 'app.js', 'edit.js', 'analyze.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 // Made for a bad connection: a file that arrived stays, so the next try goes on from there; each file is tried a few times;
 // pictures and fonts are taken from the version before. So a changed picture or font needs a new file name.
 const SAME = /\.(woff2|png)$/;
@@ -16,7 +16,9 @@ async function get(c, f) {
     } catch (e) { if (n > 3) throw e; await new Promise((z) => setTimeout(z, n * 1500)); } finally { clearTimeout(t); }
   }
 }
-self.addEventListener('install', (e) => e.waitUntil((async () => { const c = await caches.open(CACHE), all = await Promise.allSettled(FILES.map((f) => get(c, f))), no = all.find((x) => x.status === 'rejected'); if (no) throw no.reason; await self.skipWaiting(); })()));
+self.addEventListener('install', (e) => e.waitUntil((async () => { const c = await caches.open(CACHE); let done = 0;
+  const tell = async () => { for (const w of await self.clients.matchAll({ includeUncontrolled: true })) w.postMessage({ update: done / FILES.length }); };   // for the loading bar in app.js
+  const all = await Promise.allSettled(FILES.map(async (f) => { await get(c, f); done++; await tell(); })), no = all.find((x) => x.status === 'rejected'); if (no) throw no.reason; await self.skipWaiting(); })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('keyfall-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', (e) => { const u = new URL(e.request.url); if (e.request.method === 'POST' && u.origin === location.origin && u.pathname.endsWith('/share')) { e.respondWith(shared(e.request)); return; } if (e.request.method !== 'GET' || u.origin !== location.origin) return; e.respondWith(caches.open(CACHE).then((c) => c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true })).then(async (r) => r || fetch(e.request))); });
 // The phone's Share menu sends a music file or a link here. The file waits in a cache until the page takes it (app.js).

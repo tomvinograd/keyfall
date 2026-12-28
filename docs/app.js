@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 22, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 23, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -261,9 +261,11 @@ const fresh = () => { offer(); if (newer && at() === 'home' && !coming() && !$('
 $('update').onclick = () => location.reload();
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reg = null, again = 0, tries = 0;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { about(); newer = true; fresh(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { about(); bar(); newer = true; fresh(); } });
   const later = () => { clearTimeout(again); again = setTimeout(look, Math.min(600, 20 * 2 ** tries++) * 1000); };   // 20 seconds, 40, 80... up to 10 minutes
-  const watch = (w) => { if (!w || !had) return; about('getting an update…'); w.addEventListener('statechange', () => { if (w.state === 'redundant' && !newer) { about('the update did not arrive, trying again soon'); later(); } else if (w.state === 'activated') { tries = 0; about(); } }); };
+  const bar = (t, part) => { $('coming').hidden = !t; if (t) $('coming').firstElementChild.textContent = t; if (part !== undefined) $('coming').lastElementChild.value = part; };
+  navigator.serviceWorker.addEventListener('message', (e) => { if (had && !newer && e.data && e.data.update >= 0) bar(`Getting the new version… ${Math.round(e.data.update * 100)}%`, e.data.update); });
+  const watch = (w) => { if (!w || !had) return; about('getting an update…'); bar('Getting the new version…', 0); w.addEventListener('statechange', () => { if (w.state === 'redundant' && !newer) { about('the update did not arrive, trying again soon'); bar('The internet is weak. The update goes on by itself soon.'); later(); } else if (w.state === 'activated') { tries = 0; about(); bar(); } }); };
   const look = async (asked) => { if (!reg || document.hidden) return; if (reg.installing) return; if (asked) about('looking for an update…'); try { await reg.update(); if (!reg.installing && asked && !newer) about('this is the newest'); } catch { if (reg.installing) return; if (asked) about('no answer from the internet'); later(); } };
   navigator.serviceWorker.register('sw.js').then((r) => { reg = r; watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing)); }).catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); }); addEventListener('online', () => look()); $('ver').onclick = () => look(true);   // also when you come back to an app that stayed open

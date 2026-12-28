@@ -1,7 +1,7 @@
 // Turns the sound of a song into tiles. Runs in a worker (app.js) and in node (tests/map.test.js).
 // listen(): hears the note starts, the tempo and the beats.  makeMap(): picks which of them become tiles.
 'use strict';
-const RATE = 22050, N = 1024, HOP = 220, FRAME = HOP / RATE, BANDS = 36, M = 2048, STEP = 880, TOP = 372, TONES = 145;   // M, STEP, TOP: the slower, finer look of lasting(), up to 4000 Hz
+const RATE = 22050, N = 1024, HOP = 220, FRAME = HOP / RATE, BANDS = 36, M = 2048, STEP = 880, TOP = 372, TONES = 145, ALIKE = 0.93;   // M, STEP, TOP: the slower, finer look of lasting(), up to 4000 Hz
 
 function fft(re, im) {   // in place, length = power of 2
   const n = re.length;
@@ -96,7 +96,7 @@ function listen(x) {   // x = one channel at RATE
   // does the song divide a beat in 4, or in 3 (shuffle, 6/8)?
   const pow = (parts) => { let s = 0, c = 0; for (let i = 0; i + 1 < bk.length; i++) for (const p of parts) { const k = Math.round(bk[i] + (bk[i + 1] - bk[i]) * p); s += Math.max(soft[k] || 0, soft[k - 1] || 0, soft[k + 1] || 0); c++; } return s / (c || 1); };
   const sub = pow([1 / 3, 2 / 3]) > 1.25 * Math.max(pow([1 / 2]), pow([1 / 4, 3 / 4])) ? 3 : 4;
-  const glides = lasting(x, peak, ons, band, edge); zips(ons, tall, n + 1 >> 1);
+  let glides = lasting(x, peak, ons, band, edge); zips(ons, tall, n + 1 >> 1); crashes(ons, band, n, per); glides = echoes(ons, beats, band, n, glides);
   return { dur, bpm: 60 / (per * FRAME), beats, ons, loud, sub, glides };
 }
 
@@ -110,6 +110,37 @@ function zips(ons, tall, n) {
     }
     for (const up of [1, -1]) { let run = 0, sum = 0; for (const v of moves) { if (v * up >= 0.6) { run++; sum += v / 2; } else { run = 0; sum = 0; } if (run >= 3 && Math.abs(sum) > Math.max(2.9, Math.abs(o.zip))) o.zip = sum; } }
   }
+}
+
+// o.crash: a cymbal that rings out over everything: the highest sounds stay up after the hit, more than in the beats before it (an open hi-hat on every beat is not one)
+function crashes(ons, band, n, per) {
+  const high = new Float32Array(n + 1); for (let k = 0; k < n; k++) { let s = 0; for (let b = BANDS - 9; b < BANDS; b++) s += Math.log(1e-3 + band[k * BANDS + b]); high[k + 1] = high[k] + Math.exp(s / 9); }   // noise fills all of them; the overtones of a note leave holes
+  const mean = (a, z) => { a = clamp(Math.round(a), 0, n); z = clamp(Math.round(z), 0, n); return z > a ? (high[z] - high[a]) / (z - a) : 0; }, all = high[n] / n || 1;
+  for (const o of ons) { let now = 1e9; for (let k = o.k + 10; k < o.k + 34; k += 3) now = Math.min(now, mean(k, k + 3)); o.crash = o.s > 0.8 && o.k > per && now > 1.3 * all && now > 1.7 * mean(o.k - 4 * per, o.k - 4) && now > 1.25 * mean(o.k + 60, o.k + 90) ? now / all : 0; }
+}
+
+// The same sound again some bars later was made the same way, so what was heard in one of them counts for the others too: how long it goes on, where it moves
+function echoes(ons, beats, band, n, glides) {
+  const T = 6, SIZE = T * BANDS, print = (o) => {   // how it sounds in its first 0.36 seconds
+    const v = new Float32Array(SIZE); if (o.k + T * 6 >= n) return null; for (let q = 0; q < T; q++) for (let b = 0; b < BANDS; b++) { let s = 0; for (let j = 0; j < 6; j++) s += band[(o.k + q * 6 + j) * BANDS + b]; v[q * BANDS + b] = Math.log1p(4 * s); }
+    let m = 0, e = 0; for (const a of v) m += a; m /= SIZE; for (let i = 0; i < SIZE; i++) { v[i] -= m; e += v[i] * v[i]; } e = Math.sqrt(e) || 1; for (let i = 0; i < SIZE; i++) v[i] /= e; return v;
+  };
+  const P = ons.map((o) => (o.s > 0.5 ? print(o) : null)), was = ons.map((o) => ({ last: o.last, step: o.step, zip: o.zip })), extra = [], tone = []; { let l = -1; ons.forEach((o, i) => { tone[i] = l; if (o.last > 0.1) l = i; }); }
+  const alike = (i, a) => { let c = 0; if (P[i] && P[a]) for (let j = 0; j < SIZE; j++) c += P[i][j] * P[a][j]; return c > ALIKE; }, own = ons.map((o) => glides.filter((g) => g.z > o.t - 0.02 && g.a < o.t + 0.6)); let y = 0;
+  ons.forEach((o, i) => {
+    if (!P[i]) return; while (y + 2 < beats.length && beats[y + 1] <= o.t) y++; const u = (o.t - beats[y]) / (beats[y + 1] - beats[y]), same = [];
+    for (const m of [-8, -4, -2, -1, 1, 2, 4, 8]) {
+      const q = y + 4 * m; if (q < 0 || q + 1 >= beats.length) continue; const t = beats[q] + u * (beats[q + 1] - beats[q]); let a = 0, z = ons.length; while (a < z) { const c = (a + z) >> 1; if (ons[c].t < t - 0.04) a = c + 1; else z = c; }
+      for (; a < ons.length && ons[a].t < t + 0.04; a++) if (alike(i, a)) same.push(a);
+    }
+    if (!same.length) return;
+    const lasts = [was[i].last, ...same.map((a) => was[a].last)].sort((a, b) => b - a), l = lasts[Math.floor((lasts.length - 1) / 3)]; if (l > o.last) { o.last = l; o.tone = l > 0.1; }
+    const most = (k, of = same) => { const v = of.map((a) => was[a][k]).filter(Boolean).sort((a, b) => a - b); return v.length * 2 >= of.length && v.length && v[0] * v[v.length - 1] > 0 ? v[v.length >> 1] : 0; };
+    if (!o.step) o.step = most('step', same.filter((a) => { const p = tone[i], q = tone[a]; return p >= 0 && q >= 0 && Math.abs(o.t - ons[p].t - ons[a].t + ons[q].t) < 0.05 && alike(p, q); }));   // a step needs the same note before it too
+     if (!o.zip && !own[i].some((g) => g.a < o.t + 0.1)) o.zip = most('zip');
+    if (!own[i].length) { const g = same.flatMap((a) => own[a].map((g) => ({ ...g, a: g.a - ons[a].t + o.t, z: g.z - ons[a].t + o.t }))); if (g.length && g.length * 2 >= same.length && g.every((q) => q.d * g[0].d > 0) && !extra.some((q) => Math.abs(q.a - g[0].a) < 0.1) && !glides.some((q) => q.a < g[0].z && q.z > g[0].a)) extra.push(g[0]); }
+  });
+  return [...glides, ...extra].sort((a, b) => a.a - b.a);
 }
 
 // How long does the tone that starts at each note go on (o.last, in seconds; 0 = a drum, or nothing new; o.tone: it is a note, not a drum)? The tone is followed by its own
@@ -184,13 +215,13 @@ function lasting(x, peak, ons, band, edge) {
 // flicks = seconds between two flick tiles at least, free = the time after one before the next tile
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 3, free: 0.6 },
-  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 2.2, free: 0.42 },
-  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 1.7, free: 0.33 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 1.3, free: 0.27 },
+  easy: { same: 0.6, gap: 0.24, rate: 2.6, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.6, free: 0.55 },
+  normal: { same: 0.5, gap: 0.16, rate: 4.8, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 1.1, free: 0.4 },
+  hard: { same: 0.42, gap: 0.11, rate: 6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.8, free: 0.31 },
+  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, free: 0.25 },
 };
-const LONG = 0.36;   // a shorter one is an ordinary tile
-const FREE = 0.18;   // after a long tile: time to lift the finger
+const LONG = 0.36, HELD = 0.2;   // a shorter sound is an ordinary tile; a note that is heard to go on for LONG is held for HELD at least
+const FREE = 0.15;   // after a long tile: time to lift the finger
 const TAIL = 0.14, LIFT = 0.13;   // a slide goes on at least this long after its last bend, and then there is time to lift the finger
 const ONTO = 0.16, BEND = 0.16;   // a slide starts to bend this many seconds before a turn, and ends as long after it, or less when turns are close (game.js)
 
@@ -202,11 +233,11 @@ function makeMap(L, level) {
     const len = beats[i + 1] - beats[i], g = beats[i] + len * q / sub, r = Math.min(0.045, len / sub * 0.45); let o = null;
     while (j < L.ons.length && L.ons[j].t < g - 0.2) j++;
     for (let m = j; m < L.ons.length && L.ons[m].t <= g + r; m++) if (L.ons[m].t >= g - r && (!o || L.ons[m].s > o.s)) o = L.ons[m];
-    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, step: o.step, zip: o.zip, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
+    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, step: o.step, zip: o.zip, crash: o.crash, w: o.s * (o.last > LONG ? 1.6 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
   }
   // clear notes between those parts get a tile too, exactly where they sound
   const seen = spots.map((s) => s.t); let y = 0;
-  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, step: o.step, zip: o.zip, w: o.s * (o.last > LONG + FREE ? 1.5 : 1) * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
+  for (const o of L.ons) { while (y + 1 < seen.length && seen[y + 1] <= o.t) y++; if (o.s >= 1 && beats.length && Math.min(Math.abs(o.t - (seen[y] ?? -9)), Math.abs((seen[y + 1] ?? 1e9) - o.t)) >= 0.08) spots.push({ t: o.t, s: o.s, p: o.p, k: o.k, last: o.last, tone: o.tone, step: o.step, zip: o.zip, crash: o.crash, w: o.s * (o.last > LONG ? 1.6 : 1) * C.w[2] * 0.9, beat: 60 / L.bpm, main: false }); }
   // 2. in every stretch of 4 beats take the strongest ones; busy parts of the song get more tiles
   const avg = L.ons.reduce((a, o) => a + o.s, 0) / (L.dur || 1), notes = [];
   for (let i = 0; i + 1 < beats.length; i += 4) {
@@ -230,7 +261,7 @@ function makeMap(L, level) {
     while (on < room && e(o.t + on, o.t + on + 0.1) > 0.3 * start) on += 0.05;
     on = Math.min(on, room);
     if (o.last > LONG) { const after = notes.slice(i + 1).find((q) => q.t > o.t + o.last - 0.06); on = Math.max(on, Math.min(3, o.last, (after ? after.t : L.dur) - o.t - FREE)); }
-    return on > LONG ? on : 0;
+    return on > (o.last > LONG ? HELD : LONG) ? on : 0;
   };
   // A slide is where the sound itself moves: a glide in pitch bends it at that moment, and so does a held tone that goes over into the next one
   const slideOf = (o, i, len) => {
@@ -255,12 +286,15 @@ function makeMap(L, level) {
     const g = L.glides.find((q) => q.a > o.t - 0.09 && q.a < o.t + 0.14 && q.z < o.t + 0.4); if (o.zip) return [3 + Math.min(0.9, Math.abs(o.zip) / 12), o.zip]; if (g) return [3 + g.share, g.d];
     const a = notes[i - 1], b = notes[i - 2], beat = o.beat;
     if (a && b && o.t - a.t < Math.min(0.32, beat * 0.55) && a.t - b.t < Math.min(0.32, beat * 0.55)) { const S = [o.step, a.step, b.step], up = S.filter((v) => v > 0).length, dn = S.filter((v) => v < 0).length, w = notes.slice(i + 1).find((q) => q.last > 0.1); if (o.last > 0.1 && Math.max(up, dn) > 1 && !Math.min(up, dn) && (!w || w.t - o.t > 1.6 * (o.t - a.t) || w.step * (up - dn) < 0)) return [2 + Math.min(0.9, Math.abs(S[0] + S[1] + S[2]) / 14), up - dn]; }
-    if (Math.abs(o.step) >= 7 && o.s > 0.9 && o.last < 0.45) return [1.6 + Math.abs(o.step) / 100, o.step];
+    if (o.crash) return [1.9, o.step]; if (L.ons.some((q) => q.crash && q.t < o.t && q.t > o.t - 1.5)) return null;   // its noise covers what comes next
+    if (Math.abs(o.step) >= 5 && o.s > 0.8 && o.last < 0.45) return [1.6 + Math.abs(o.step) / 100, o.step];
     const hit = mean(o.t, o.t + 0.08), hush = Math.max(0.35, beat * 0.8); if (o.s > 0.9 && hit > 0.5 * mean(o.t - 2, o.t) && mean(o.t + 0.2, o.t + hush) < 0.22 * hit && !L.ons.some((q) => q.t > o.t + 0.06 && q.t < o.t + hush - 0.05 && q.s > 0.7)) return [1.5, o.step];
+    if (tuneAt.has(o.k)) return [1.52, o.step + (a ? a.step : 0) + (b ? b.step : 0)];   // the last note of a phrase
     let top = 0; for (const q of L.ons) if (q !== o && Math.abs(q.t - o.t) > 0.06 && Math.abs(q.t - o.t) < 4 * beat) top = Math.max(top, q.s); if (o.s > 1.25 * top && hit > 1.3 * mean(o.t - 0.35, o.t - 0.05)) return [1 + Math.min(0.4, o.s / top - 1.25), o.step];
     return null;
   };
-  const flicks = new Map();
+  const flicks = new Map(), tuneAt = new Set(), tune = L.ons.filter((o) => o.last > 0.1 && o.s > 0.7), pulse = 60 / (L.bpm || 120);   // where the tune takes a breath: some notes close together, then none for a good beat, also when the drums go on
+  tune.forEach((o, i) => { const a = tune[i - 1], b = tune[i - 2], z = tune[i + 1], w = pulse * 1.05; if (a && b && o.t - a.t < w && a.t - b.t < w && (!z || z.t - o.t > Math.max(1.4 * pulse, 1.7 * (o.t - a.t)))) tuneAt.add(o.k); });
   notes.forEach((o, i) => {
     if (o.t < quiet) return;
     const w = notes.slice(Math.max(0, i - 6), i + 7), rank = w.filter((q) => q.p < o.p).length / Math.max(1, w.length - 1);
@@ -290,12 +324,16 @@ function makeMap(L, level) {
   });
   // 6. the flick tiles: the clearest reasons first
   const can = []; out.forEach((n, i) => { const y = flicks.get(n.t); if (y && !n.len && !(out[i - 1] && out[i - 1].t === n.t)) can.push([y, n, i]); });
-  const took = []; for (const [[, d], n, i] of can.sort((x, y) => y[0][0] - x[0][0])) {
-    if (took.some((t) => Math.abs(t - n.t) < C.flicks)) continue; const two = out[i + 1] && out[i + 1].t === n.t ? out[i + 1] : null, a = out[i - 1], z = out[i + (two ? 2 : 1)], y = out[i + (two ? 3 : 2)], way = Math.sign(d) || (z && z.c !== n.c ? Math.sign(z.c - n.c) : n.c < 2 ? 1 : -1);
-    const clear = (n, c) => out.every((q) => q === n || q === two || Math.abs(q.t - n.t) > 4 || Math.max(n.t - q.t - q.len, q.t - n.t) >= C.same || (q.c !== c && !(q.path || []).some((l) => l[1] === c)));
+  const from = new Map(notes.map((o) => [o.t, o]));
+  const took = []; for (const [[sure, d], n, i] of can.sort((x, y) => y[0][0] - x[0][0])) {
+    if (took.some((t) => Math.abs(t - n.t) < C.flicks)) continue; if (n.gone) continue; const two = out[i + 1] && out[i + 1].t === n.t ? out[i + 1] : null, a = out.slice(0, i).reverse().find((q) => !q.gone), later = out.slice(i + (two ? 2 : 1), i + 8).filter((q) => !q.gone); let [z, y] = later, drop = null;
+    if (sure >= 1.5 && z && z.t - n.t < C.free && !z.len && !z.flick && (!y || y.t - n.t >= C.free) && !(from.get(z.t).last > 0.1) && from.get(z.t).s < from.get(n.t).s) { drop = z; z = y; }   // a weaker drum right behind it makes room
+    let way = Math.sign(d) || (z && z.c !== n.c ? Math.sign(z.c - n.c) : n.c < 2 ? 1 : -1);
+    const clear = (n, c) => out.every((q) => q === n || q === two || q === drop || q.gone || Math.abs(q.t - n.t) > 4 || Math.max(n.t - q.t - q.len, q.t - n.t) >= C.same || (q.c !== c && !(q.path || []).some((l) => l[1] === c)));
     if (a && n.t - a.t - a.len < 0.1) continue; const room = !z || z.t - n.t >= C.free, near = z && z.t - n.t >= ONTO && !(y && y.t - z.t < 0.1);   // with little room the next tile comes right beside it: the flick carries the finger onto it
-    const c = [n.c, n.c - way, n.c + way, n.c - 2 * way].find((c) => { if (c < 0 || c > 3 || c + way < 0 || c + way > 3) return false; const old = n.c; if (c !== old && !clear(n, c)) return false; if (room) return true; if (!near) return false; n.c = c; const ok = z.c === c + way || (!z.path && !z.flick && clear(z, c + way)); n.c = old; return ok; });   // never off the screen: there Android's own back swipe is
-    if (c === undefined) continue; if (!room) z.c = c + way; n.c = c; n.flick = way; took.push(n.t); if (two) two.gone = true;   // a flick is played alone, also where two tiles would come together
+    const place = () => [n.c, n.c - way, n.c + way, n.c - 2 * way].find((c) => { if (c < 0 || c > 3 || c + way < 0 || c + way > 3) return false; const old = n.c; if (c !== old && !clear(n, c)) return false; if (room) return true; if (!near) return false; n.c = c; const ok = z.c === c + way || (!z.path && !z.flick && clear(z, c + way)); n.c = old; return ok; });   // never off the screen: there Android's own back swipe is
+    let c = place(); if (c === undefined && sure < 1.6 && Math.abs(d) < 3) { way = -way; c = place(); }   // the pitch says little here: the other way is as good
+    if (c === undefined) continue; if (!room) z.c = c + way; n.c = c; n.flick = way; took.push(n.t); if (two) two.gone = true; if (drop) drop.gone = true;   // a flick is played alone, also where two tiles would come together
   }
   return out.filter((n) => !n.gone);
 }

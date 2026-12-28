@@ -18,8 +18,8 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
     const slides = m.filter((n) => n.path), turns = slides.flatMap((n) => n.path.map(([d], i) => ({ t: n.t + d, gap: d - (i ? n.path[i - 1][0] : 0), left: n.len - d, move: n.path[i][1] - (i ? n.path[i - 1][1] : n.c), c: n.path[i][1] })));
 check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
-    check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.17), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
-    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.6, extreme: 0.85 }[lv];
+    check(`  ${lv}: nothing comes while a long tile is held`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s`);
+    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.55, hard: 0.57, extreme: 0.85 }[lv];   // a flick takes the place of a weak drum right after it
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
@@ -45,12 +45,14 @@ if (only === 'held') for (const [bpm, duck] of [[150, 0.6], [128, 0.3]]) {   // 
   }
 }
 if (only === 'moves') {   // slides and flicks come where the sound itself moves, that way, and nowhere else
-  const d = require('./movetune.js')(+process.argv[3]), L = listen(d.x), KIND = { glide: 'glides', join: 'joins', zip: 'zips', stop: 'stops', leap: 'leaps', scale: 'runs' };
+  const d = require('./movetune.js')(+process.argv[3]), L = listen(d.x), KIND = { glide: 'glides', join: 'joins', zip: 'zips', stop: 'stops', leap: 'leaps', scale: 'runs', crash: 'crashes', breath: 'breaths' };
   for (const lv in LEVELS) {
-    const m = makeMap(L, lv), ev = m.flatMap((n) => (n.flick ? [{ t: n.t, d: n.flick, flick: 1 }] : (n.path || []).map((q, i) => ({ t: n.t + q[0], d: Math.sign(q[1] - (i ? n.path[i - 1][1] : n.c)) })))), real = Object.values(KIND).flatMap((k) => d[k]), hit = (e, q) => Math.abs(e.t - q.t) < 0.07 && (!q.d || q.d === e.d);
+    const m = makeMap(L, lv), ev = m.flatMap((n) => (n.flick ? [{ t: n.t, d: n.flick, flick: 1 }] : (n.path || []).map((q, i) => ({ t: n.t + q[0], d: Math.sign(q[1] - (i ? n.path[i - 1][1] : n.c)) })))), real = [...Object.values(KIND), 'steps'].flatMap((k) => d[k]), hit = (e, q) => Math.abs(e.t - q.t) < 0.07 && (!q.d || q.d === e.d);
     const share = (...k) => { const q = k.flatMap((x) => d[KIND[x]]); return q.filter((x) => ev.some((e) => hit(e, x))).length / q.length; }, wrong = ev.filter((e) => !real.some((q) => hit(e, q)));
     check(`  ${process.argv[3]} ${lv}: glides and joined notes bend a slide, when and where the sound goes`, share('glide', 'join') >= 0.8, Math.round(share('glide', 'join') * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.65, extreme: 0.65 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, share('crash') >= 0.6 && share('breath') >= (lv === 'easy' ? 0.5 : 0.6), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
+    const ring = d.rings.filter((q) => m.some((n) => n.len && Math.abs(n.t - q.t) < 0.07)).length / d.rings.length; check(`  ${process.argv[3]} ${lv}: a note that rings for almost half a second is held`, ring >= 0.6, Math.round(ring * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, wrong.length <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
   }
 }

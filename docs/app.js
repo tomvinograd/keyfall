@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 6, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 7, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
@@ -57,11 +57,16 @@ function trouble(e) { return !navigator.onLine ? 'You are offline. Downloaded so
 let asked = 0, typing = 0;
 $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(typed, 300); if (!$('q').value.trim()) typed(); };
 $('clear').onclick = () => { $('q').value = ''; typed(); $('q').focus(); };
+// Newgrounds lets people download, but not other sites: open the song there, then its file comes back here
+const NG = 'https://www.newgrounds.com', ngId = (t) => /^#?\d{5,7}$/.test(t);   // a song's number, as in Geometry Dash
+function newgrounds(url, go) { say('homeMsg'); $('ngFind').hidden = true; $('ngGo').href = url; $('ng').hidden = false; if (go) window.open(url, '_blank', 'noopener'); }
+$('ngFind').onclick = () => { $('ngGo').href = $('ngFind').href; $('ng').hidden = false; };
 const isLink = (t) => /https?:|spotify:/i.test(t);
 async function typed() {
-  clearTimeout(typing); const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; $('ng').hidden = true; say('homeMsg');
+  clearTimeout(typing); const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; $('ng').hidden = $('ngFind').hidden = true; say('homeMsg');
   if (!text || isLink(text)) { $('listed').replaceChildren(); $('matches').hidden = true; $('mine').hidden = false; return; }
-  if (text.length < 2) return; let hits;
+  if (ngId(text)) { $('listed').replaceChildren(); $('matches').hidden = true; $('mine').hidden = false; newgrounds(`${NG}/audio/listen/${text.replace('#', '')}`); return; }
+  if (text.length < 2) return; let hits; $('ngFind').textContent = `Find “${text}” on Newgrounds`; $('ngFind').href = `${NG}/search/conduct/audio?terms=${encodeURIComponent(text)}`; $('ngFind').hidden = false;
   if (!$('listed').children.length) say('homeMsg', 'Searching…');
   try { hits = await search(text); } catch (e) { if (me === asked) { $('listed').replaceChildren(); say('homeMsg', trouble(e)); } return; }
   if (me !== asked) return; $('mine').hidden = !!hits.length; $('matches').hidden = !hits.length; $('listed').dir = /[\u0590-\u05ff]/.test(text) ? 'rtl' : 'ltr';
@@ -69,7 +74,7 @@ async function typed() {
   say('homeMsg', hits.length ? '' : `“${text}” is not on Audius, the free music site this game plays from. If you have the song as a music file, you can open it here.`);
 }
 const choose = (s) => openSong(S.songs.find((q) => q.id === s.id) || s);
-$('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); clearTimeout(typing); const t = $('q').value.trim(); if (!t) $('q').focus(); else if (isLink(t)) link(t); else typed(); };
+$('find').onsubmit = (e) => { e.preventDefault(); $('q').blur(); clearTimeout(typing); const t = $('q').value.trim(); if (!t) $('q').focus(); else if (isLink(t)) link(t); else if (ngId(t)) newgrounds(`${NG}/audio/listen/${t.replace('#', '')}`, true); else typed(); };
 const STYLES = ['Electronic', 'Dubstep', 'House', 'Drum & Bass', 'Techno', 'Trance', 'Hardstyle', 'Future Bass', 'Trap', 'Glitch Hop'], hot = {};
 if (!STYLES.includes(S.style)) S.style = STYLES[0];
 $('styles').replaceChildren(...STYLES.map((g) => { const b = document.createElement('button'); b.className = 'small'; b.textContent = g; b.onclick = () => { S.style = g; save(); popular(); }; return b; }));
@@ -84,8 +89,8 @@ addEventListener('online', popular);
 async function link(text) {
   const me = ++asked, one = text.match(/https?:\/\/(?:www\.)?audius\.co\/\S+/i), sp = text.match(/(https?:\/\/\S*(?:spotify\.(?:com|link)|spoti\.fi)\/\S+|spotify:\w+:\w+)/i);
   if (one) { say('homeMsg', 'Opening the song…'); try { const r = await audius('resolve', { url: one[0].split('?')[0] }); if (me !== asked) return; if (!r.title || !r.user) say('homeMsg', 'That Audius link is not one song.'); else if (!playable(r)) say('homeMsg', 'This one cannot be played here. Songs must be free to play, and between 1 and 8 minutes long.'); else choose(song(r)); } catch (e) { if (me === asked) say('homeMsg', e.status && e.status < 500 ? 'Audius does not know this link. Copy it again, or type the song name.' : trouble(e)); } return; }
-  const ng = text.match(/https?:\/\/(?:[\w-]+\.)?newgrounds\.com\/\S*/i); if (ng) { say('homeMsg'); $('ngGo').href = ng[0]; $('ng').hidden = false; return; }   // Newgrounds lets people download, but not other sites
-  if (!sp) { say('homeMsg', /youtu\.?be/i.test(text) ? 'YouTube links are not used any more. Type the song name instead.' : 'Only Audius and Spotify links work here. You can also type the song name.'); return; }
+  const ng = text.match(/https?:\/\/(?:[\w-]+\.)?newgrounds\.com\/\S*/i); if (ng) { newgrounds(ng[0], true); return; }
+  if (!sp) { say('homeMsg', /youtu\.?be/i.test(text) ? 'YouTube links are not used any more. Type the song name instead.' : 'Only Newgrounds, Audius and Spotify links work here. You can also type the song name.'); return; }
   const kind = (sp[0].match(/(track|album|playlist|artist|episode|show)[/:]/) || [])[1]; if (kind && kind !== 'track') { say('homeMsg', `That link is a Spotify ${kind}. Open one song in Spotify, then Share, Copy link.`); return; }
   say('homeMsg', 'Asking Spotify which song this is…');
   try { const r = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(sp[0])); if (me !== asked) return; $('q').value = r.title.replace(/\s*[([](feat|ft|with)\b.*?[)\]]/gi, '').replace(/ - .*(remaster|version|edit|mix|live|mono|stereo).*$/i, ''); typed(); }
@@ -94,11 +99,17 @@ async function link(text) {
 
 // ---- music files
 $('pick').onclick = $('ngFile').onclick = () => $('file').click();
-$('file').onchange = async () => {
-  const f = $('file').files[0]; $('file').value = ''; if (!f) return;
-  const s = { id: 'f' + Date.now(), title: f.name.replace(/\.\w+$/, '').replace(/_/g, ' '), artist: 'From this device', file: true };
-  openSong(s, f);
-};
+$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) addFile(f); };
+const fileTitle = (n) => { n = n.replace(/\.\w+$/, ''); return (/^\d{3,}_/.test(n) ? n.replace(/^\d+_/, '').replace(/-{2,}/g, ' – ').replace(/-/g, ' ') : n).replace(/_/g, ' ').trim() || 'Song'; };   // Newgrounds names: 899197_Aqua-Regia.mp3
+function addFile(f) {
+  const title = fileTitle(f.name), old = S.songs.find((s) => s.file && s.title === title && s.size === f.size);
+  openSong(old || { id: 'f' + Date.now(), title, artist: 'From this device', file: true, size: f.size }, f);
+}
+async function takeShared() {   // a file from the phone's Share menu, left by sw.js
+  try { const c = await caches.open('share-in'), r = await c.match('song'); if (!r) throw 0; const f = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name'))); await c.delete('song'); addFile(f); }
+  catch { say('homeMsg', 'The shared song did not arrive. Try again, or use Open a music file.'); }
+}
+if (/Android/.test(navigator.userAgent)) $('ngShare').hidden = false;
 
 // ---- the song page: get the sound, make the maps
 let cur = null, want = null, worker = null, level = S.level;
@@ -211,4 +222,4 @@ $('how').querySelector('button').onclick = () => $('how').close();
 let newer = false; const fresh = () => { if (newer && (at() === 'home' || at() === 'end')) { if (at() === 'home' && !$('q').value) location.reload(); } };
 if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js'); }
 songsList(); popular();
-{ const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
+{ const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }

@@ -6,9 +6,11 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Song name:** searches [Audius](https://audius.co), a free music site with an open API. The whole song is streamed as sound (Open Music License), and the device listens to it, so every tile sits on a real note. Songs of 1 to 8 minutes. Few famous originals are there.
 - **Styles:** the home screen lists Audius's most played songs in ten electronic styles. Newgrounds refuses requests from other programs, so its songs only work as downloaded files.
 - **Download:** keeps a song in the game (IndexedDB) for playing offline. It goes on while you browse or play, and the song opens by itself when it is done.
+- **Newgrounds:** a name, a song number or a link opens Newgrounds; the downloaded file comes back through the Share menu or Open a music file.
 - **Links:** an Audius link opens the song. A Spotify link only gives the name to search for: apps cannot read Spotify's sound.
 - **Not YouTube:** a page cannot hear a video, and YouTube does not allow hiding it. Versions 2 to 4 did it by guessing the beat, and it was not good enough.
 - **Music file:** the whole song. The file stays on the device.
+- **Share menu (Android, installed):** a music file or a link shared to Keyfall opens in it. `sw.js` receives it.
 - **Score:** 100, 70 or 40 a tile (within 45, 90 or 140 ms), up to double for tiles in a row, and up to 50 for holding a long tile.
 
 `docs/` is the site: `analyze.js` turns sound into tiles, `game.js` plays them, `app.js` finds and keeps songs, `demo.js` is the built-in tune. The font is Rubik (SIL Open Font License).

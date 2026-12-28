@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 8, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 9, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
@@ -127,6 +127,7 @@ const fromPhone = {
 };
 
 // ---- the song page: get the sound, make the maps
+const TILES = 1;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
 let cur = null, want = null, worker = null, level = S.level;
 function toMaps(x) {
   return new Promise((ok, no) => {
@@ -194,8 +195,11 @@ async function openSong(s, file) {
       try { buf = await c.decodeAudioData(b); } catch { throw new Error('format'); }
       if (buf.duration > 15 * 60) throw new Error('long');
     }
-    if (want !== me) return; say('songMsg', 'Turning the song into tiles…');
-    const m = await toMaps(await mono(buf, 22050)); if (want !== me) return;
+    if (want !== me) return; let m = await db('readonly', (t) => t.get('tiles:' + s.id)).catch(() => null); if (want !== me) return;
+    if (!m || m.v !== TILES || Math.abs(m.dur - buf.duration) > 0.1) {   // made once, then kept
+      say('songMsg', 'Turning the song into tiles…'); m = await toMaps(await mono(buf, 22050)); if (want !== me) return;
+      if (m.maps.hard.length >= 8) db('readwrite', (t) => t.put({ v: TILES, dur: buf.duration, maps: m.maps }, 'tiles:' + s.id)).catch(() => {});
+    }
     if (m.maps.hard.length < 8) throw new Error('quiet');
     cur = { s, buf, maps: m.maps };
     say('songMsg'); levels(); $('play').disabled = false;
@@ -207,10 +211,10 @@ async function openSong(s, file) {
   }
 }
 function levels() { document.querySelectorAll('#levels button').forEach((b) => { const l = b.dataset.l, best = cur && S.best[cur.s.id + '/' + l]; b.setAttribute('aria-checked', l === level); b.lastChild.textContent = best ? 'Best ' + best.toLocaleString('en') : cur && cur.maps ? cur.maps[l].length + ' tiles' : ''; b.onclick = () => { level = S.level = l; save(); levels(); }; }); }
-const timing = () => ($('off').textContent = (S.offset > 0 ? '+' : '') + S.offset + ' ms');
-const nudge = (d) => { S.offset = Math.max(-400, Math.min(400, S.offset + d)); save(); timing(); };
-$('offLess').onclick = () => nudge(-10); $('offMore').onclick = () => nudge(10);
-$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; if (s.file || s.au) await db('readwrite', (t) => t.delete(s.id)).catch(() => {}); home(); };
+const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
+const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
+document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
+$('forget').onclick = async () => { const s = cur.s, b = $('forget'); if (b.textContent === 'Remove') { b.textContent = 'Tap again to remove'; setTimeout(() => (b.textContent = 'Remove'), 2500); return; } b.textContent = 'Remove'; S.songs = S.songs.filter((q) => q.id !== s.id); for (const l in LV) delete S.best[s.id + '/' + l]; save(); { const L = loads.get(s.id); if (L) { loads.delete(s.id); L.stop.abort(); } } delete s.kept; await db('readwrite', (t) => { t.delete('tiles:' + s.id); return t.delete(s.id); }).catch(() => {}); home(); };
 
 // ---- play and the result
 function play() { if (!cur || !cur.maps) return; go('game'); startGame({ hue: hueOf(cur.s), buffer: cur.buf, notes: cur.maps[level], level, offset: S.offset / 1000, onEnd: result }).catch(() => { stopGame(); go('song'); say('songMsg', 'The sound could not start. Tap Play again.'); }); }

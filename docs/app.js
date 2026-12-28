@@ -1,6 +1,7 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 7, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const VERSION = 8, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const APP = window.KeyfallApp;   // inside the Android app (android/)
 $('ver').textContent = 'Version ' + VERSION;
 
 // ---- kept on this device: the list of songs, best scores, timing (localStorage) and music files (IndexedDB)
@@ -59,8 +60,9 @@ $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(typed, 300); 
 $('clear').onclick = () => { $('q').value = ''; typed(); $('q').focus(); };
 // Newgrounds lets people download, but not other sites: open the song there, then its file comes back here
 const NG = 'https://www.newgrounds.com', ngId = (t) => /^#?\d{5,7}$/.test(t);   // a song's number, as in Geometry Dash
-function newgrounds(url, go) { say('homeMsg'); $('ngFind').hidden = true; $('ngGo').href = url; $('ng').hidden = false; if (go) window.open(url, '_blank', 'noopener'); }
-$('ngFind').onclick = () => { $('ngGo').href = $('ngFind').href; $('ng').hidden = false; };
+function newgrounds(url, go) { say('homeMsg'); $('ngFind').hidden = true; $('ngGo').href = url; $('ng').hidden = false; if (go) { if (APP) APP.newgrounds(url); else window.open(url, '_blank', 'noopener'); } }
+$('ngFind').onclick = (e) => { if (APP) { e.preventDefault(); APP.newgrounds($('ngFind').href); return; } $('ngGo').href = $('ngFind').href; $('ng').hidden = false; };
+$('ngGo').onclick = (e) => { if (APP) { e.preventDefault(); APP.newgrounds($('ngGo').href); } };
 const isLink = (t) => /https?:|spotify:/i.test(t);
 async function typed() {
   clearTimeout(typing); const text = $('q').value.trim(), me = ++asked; $('clear').hidden = !text; $('ng').hidden = $('ngFind').hidden = true; say('homeMsg');
@@ -109,7 +111,20 @@ async function takeShared() {   // a file from the phone's Share menu, left by s
   try { const c = await caches.open('share-in'), r = await c.match('song'); if (!r) throw 0; const f = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name'))); await c.delete('song'); addFile(f); }
   catch { say('homeMsg', 'The shared song did not arrive. Try again, or use Open a music file.'); }
 }
-if (/Android/.test(navigator.userAgent)) $('ngShare').hidden = false;
+if (/Android/.test(navigator.userAgent) && !APP) $('ngShare').hidden = $('app').hidden = false;
+if (APP) $('ngFile').hidden = true;
+// what the Android app tells the page: a song is coming from Newgrounds or from the Share menu, or a link was shared
+const fromPhone = {
+  loading(name, p) { $('ng').hidden = true; phoneLoad = `Downloading ${fileTitle(name)}… ${p}%`; loadLook(); },
+  failed(name, why) { phoneLoad = ''; loadLook(); say('homeMsg', `“${fileTitle(name)}” did not arrive. ${why}`); },
+  text(t) { if (at() !== 'home') return; $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); },
+  async song(name, file) {
+    let f; try { const r = await fetch('from-phone/' + file); if (!r.ok) throw 0; f = new File([await r.blob()], name); } catch { this.failed(name, 'Try again.'); return; }
+    APP.done(file); phoneLoad = ''; loadLook(); if (at() !== 'game') { addFile(f); return; }
+    const s = { id: 'f' + Date.now(), title: fileTitle(name), artist: 'From this device', file: true, size: f.size };   // never in the middle of a game: it waits in Your songs
+    if (!S.songs.some((q) => q.file && q.title === s.title && q.size === s.size)) try { await db('readwrite', (t) => t.put(f, s.id)); S.songs.unshift(s); save(); } catch { say('homeMsg', 'There is not enough room on this device for the song.'); }
+  },
+};
 
 // ---- the song page: get the sound, make the maps
 let cur = null, want = null, worker = null, level = S.level;
@@ -125,7 +140,7 @@ async function mono(buf, rate) {   // one channel at the rate analyze.js wants
 }
 // Getting a song from Audius. One transfer per song, shared by opening it and downloading it. A download goes on while
 // you do other things in the game; a song that was only opened stops when you leave it.
-const loads = new Map(); let got = null;   // got = the last song that arrived, so Download needs no second transfer
+const loads = new Map(); let got = null, phoneLoad = '';   // got = the last song that arrived, so Download needs no second transfer
 function load(s) {
   const old = loads.get(s.id); if (old) return old;
   const L = { s, pct: 0, keep: false, stop: new AbortController() }; loads.set(s.id, L);
@@ -157,7 +172,7 @@ async function download(s) {
 }
 function loadLook() {   // every place that shows a download
   for (const b of document.querySelectorAll('.dl')) { const L = loads.get(b.dataset.id), kept = S.songs.some((q) => q.id === b.dataset.id && q.kept), on = L && L.keep; b.className = 'dl' + (kept ? ' done' : on ? ' on' : ''); b.textContent = on ? L.pct + '%' : ''; b.disabled = !!(kept || on); b.setAttribute('aria-label', (kept ? 'Downloaded: ' : on ? 'Downloading: ' : 'Download: ') + b.dataset.name); }
-  const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length; $('loading').textContent = on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
+  const on = [...loads.values()].filter((L) => L.keep); $('loading').hidden = !on.length && !phoneLoad; $('loading').textContent = phoneLoad && !on.length ? phoneLoad : on.length > 1 ? `Downloading ${on.length} songs… ${Math.round(on.reduce((n, L) => n + L.pct, 0) / on.length)}%` : on.length ? `Downloading ${on[0].s.title}… ${on[0].pct}%` : '';
   if (at() !== 'song' || !cur) return; const s = cur.s, L = loads.get(s.id), kept = s.kept; $('keep').textContent = kept ? 'Downloaded, works offline' : L && L.keep ? `Downloading… ${L.pct}%` : 'Download'; $('keep').disabled = !!(kept || (L && L.keep));
   if (L && !cur.maps && /^Getting the song/.test($('songMsg').textContent)) say('songMsg', `Getting the song… ${L.pct}%`);
 }
@@ -214,7 +229,7 @@ function result(r) {
 
 // ---- installing, new versions, and links shared from Spotify
 let ask = null; const inApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; $('install').hidden = false; }); addEventListener('appinstalled', () => ($('install').hidden = true));
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; if ($('app').hidden) $('install').hidden = false; }); addEventListener('appinstalled', () => ($('install').hidden = true));
 if (ios && !inApp) $('install').hidden = false;
 $('install').onclick = () => { if (ask) { ask.prompt(); ask = null; $('install').hidden = true; return; } $('how').querySelector('ol').replaceChildren(...['Open this page in Safari.', 'Tap the Share button.', 'Choose Add to Home Screen, then Add.'].map((t) => { const l = document.createElement('li'); l.textContent = t; return l; })); $('how').showModal(); };
 $('about').onclick = () => $('info').showModal(); $('info').querySelector('button').onclick = () => $('info').close();
@@ -223,3 +238,4 @@ let newer = false; const fresh = () => { if (newer && (at() === 'home' || at() =
 if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } }); navigator.serviceWorker.register('sw.js'); }
 songsList(); popular();
 { const p = new URLSearchParams(location.search), t = ['url', 'text', 'title'].map((k) => p.get(k) || '').find((v) => v); history.replaceState(null, '', location.pathname); if (p.has('shared')) takeShared(); else if (t) { $('q').value = (t.match(/https?:\/\/\S+/) || [t])[0]; $('find').requestSubmit(); } }
+if (APP) APP.ready();

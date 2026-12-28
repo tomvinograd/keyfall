@@ -7,6 +7,7 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Styles:** the home screen lists Audius's most played songs in ten electronic styles. Newgrounds refuses requests from other programs, so its songs only work as downloaded files.
 - **Download:** keeps a song in the game (IndexedDB) for playing offline. It goes on while you browse or play, and the song opens by itself when it is done.
 - **Newgrounds:** a name, a song number or a link opens Newgrounds; the downloaded file comes back through the Share menu or Open a music file.
+- **Android app (`android/`):** shows the live site, so the game updates by itself. Newgrounds opens inside it, and a song downloaded there goes straight into the game. `android/build.ps1` makes `docs/Keyfall.apk`; `android/tests/serve.js` has a stand-in song page for trying it on an emulator.
 - **Links:** an Audius link opens the song. A Spotify link only gives the name to search for: apps cannot read Spotify's sound.
 - **Not YouTube:** a page cannot hear a video, and YouTube does not allow hiding it. Versions 2 to 4 did it by guessing the beat, and it was not good enough.
 - **Music file:** the whole song. The file stays on the device.

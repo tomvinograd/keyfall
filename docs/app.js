@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 45, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 46, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -107,7 +107,7 @@ const fromPhone = {
 };
 
 // ---- the song page: get the sound, make the maps
-const TILES = 19;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
+const TILES = 20;   // a change in analyze.js or demo.js that gives other tiles = a new number, so saved ones are made again
 let cur = null, want = null, level = S.level;
 // Making the tiles goes on when you leave the song, and is kept, so it happens once for each song. Opening it again meanwhile waits for the same work.
 const making = new Map();

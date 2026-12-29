@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const A = require(process.env.ANALYZE || '../docs/analyze.js'), { listen, LEVELS, withFlicks } = A, plain = A.makeMap, FLICKS = /^(moves|same|back)$/.test(process.argv[2]) || process.env.FLICKS, makeMap = (L, lv) => (FLICKS ? withFlicks(L, lv, plain(L, lv)) : plain(L, lv)), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140', 'pulse']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 // While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
 const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
 const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && on.every((n) => (n.c - spot(h, n.t)) * (h.c < 2 ? 1 : -1) > 0); });
@@ -22,7 +22,7 @@ check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].
     const long = m.filter((n) => n.len);
     check(`  ${lv}: while a tile is held only one other finger is needed`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${long.reduce((s, h) => s + during(m, h).length, 0)} tiles beside them`);
     const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.51, hard: 0.54, extreme: 0.7 }[lv];   // a flick takes the place of a weak drum right after it
-    { let run = 0, most = 0; const T = [...new Set(m.map((n) => n.t))].sort((a, b) => a - b); T.forEach((t, i) => { if (i && t - T[i - 1] > 0.03) most = Math.max(most, (run = t - T[i - 1] < 0.2 ? run + 1 : 0)); }); check(`  ${lv}: quick tiles come in short bursts`, most <= { easy: 0, normal: 2, hard: 3, extreme: 5 }[lv], most); }
+    { let run = 0, most = 0; const T = [...new Set(m.map((n) => n.t))].sort((a, b) => a - b); T.forEach((t, i) => { if (i && t - T[i - 1] > 0.03) most = Math.max(most, (run = t - T[i - 1] < (LEVELS[lv].near || 0.2) ? run + 1 : 0)); }); check(`  ${lv}: quick tiles come in short bursts`, most <= { easy: 0, normal: 2, hard: 3, extreme: 5 }[lv], most); }
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
@@ -67,6 +67,13 @@ if (only === 'moves') {   // slides and flicks come where the sound itself moves
     check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, [share('crash'), share('breath')].every((v) => v >= (lv === 'easy' ? 0.5 : 0.6) || !v) && (lv !== 'hard' || share('crash') + share('breath') > 0.6), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
     const ring = d.rings.filter((q) => m.some((n) => n.len && Math.abs(n.t - q.t) < 0.07)).length / d.rings.length; check(`  ${process.argv[3]} ${lv}: a note that rings for almost half a second is held`, ring >= 0.6, Math.round(ring * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, new Set(wrong.map((e) => L.ons.reduce((a, b) => (Math.abs(b.t - e.t) < Math.abs(a.t - e.t) ? b : a)).g)).size <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
+  }
+}
+if (only === 'pulse') {   // a fast song that is easily heard at half its speed: a kick on every beat, a riff between them, a busy part, and a lead that comes in later
+  const d = require('./pulsetune.js')(), L = listen(d.x), all = d.kicks, far = all.map((t) => Math.min(...L.beats.map((b) => Math.abs(b - t))) * 1000); check('  a fast song: one steady beat from the first bar to the last', Math.abs(L.bpm - d.bpm) < 0.1 && Math.max(...far) < 12, `${L.bpm.toFixed(2)} bpm, at most ${Math.max(...far).toFixed(0)} ms off`);
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), has = (t) => m.some((n) => Math.abs(n.t - t) < 0.05 || (n.len && n.t < t && n.t + n.len > t)), part = (T) => T.filter(has).length / T.length, step = 60 / d.bpm / 2, on = m.filter((n) => { const u = (n.t - d.start) / step; return Math.abs(u - Math.round(u)) * step < 0.02; }).length / m.length;
+    check(`  ${lv}: the tiles keep the beat`, on > 0.85, Math.round(on * 100) + '% on the beat or half of it'); check(`  ${lv}: the lead is in the tiles`, part(d.lead) > 0.85, Math.round(part(d.lead) * 100) + '%');
   }
 }
 if (only === 'same') {   // a sound that comes back gets the same kind of tile every time

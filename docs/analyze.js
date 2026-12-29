@@ -292,8 +292,8 @@ function lasting(x, peak, ons, band, edge) {
 const LEVELS = {
   easy: { same: 0.6, gap: 0.24, rate: 2.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.3, flick: 8, many: 20, free: 0.55, other: 0.5 },
   normal: { same: 0.5, gap: 0.16, quick: 2, rate: 5.3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 0.85, flick: 13, many: 20, free: 0.4, other: 0.34 },
-  hard: { same: 0.42, gap: 0.11, quick: 1, rate: 5.3, fall: 1.3, w: [1.25, 1, 0.55], pairs: 0.06, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.28, flicks: 0.7, flick: 16, many: 20, free: 0.31, other: 0.29 },
-  extreme: { same: 0.36, gap: 0.1, quick: 2, rate: 6.4, fall: 1.2, w: [1.2, 1, 0.65], pairs: 0.09, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.24, flicks: 0.6, flick: 18, many: 20, free: 0.25, other: 0.25 },
+  hard: { same: 0.42, gap: 0.1, quick: 2, rate: 6.4, fall: 1.25, w: [1.2, 1, 0.65], pairs: 0.09, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.7, flick: 16, many: 20, free: 0.31, other: 0.25 },
+  extreme: { same: 0.36, gap: 0.09, quick: 4, rate: 7.6, fall: 1.15, w: [1.18, 1, 0.75], pairs: 0.1, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.22, flicks: 0.6, flick: 18, many: 20, free: 0.25, other: 0.22 },
 };
 const QUICK = 0.2, rattles = (all, t, most) => {   // would a tile at t make a run of quick ones longer than that?
   if (!most) return false; let n = 0; for (const by of [-1, 1]) for (let at = t, z; ; at = z) { z = undefined; for (const q of all) { const d = (q.t - at) * by; if (d > 0.03 && d < QUICK && (z === undefined || d < (z - at) * by)) z = q.t; } if (z === undefined) break; if (++n > most) return true; } return false;

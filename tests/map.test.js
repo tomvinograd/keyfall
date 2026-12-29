@@ -22,7 +22,7 @@ check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].
     const long = m.filter((n) => n.len);
     check(`  ${lv}: while a tile is held only one other finger is needed`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${long.reduce((s, h) => s + during(m, h).length, 0)} tiles beside them`);
     const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.51, hard: 0.54, extreme: 0.7 }[lv];   // a flick takes the place of a weak drum right after it
-    { let run = 0, most = 0; const T = [...new Set(m.map((n) => n.t))].sort((a, b) => a - b); T.forEach((t, i) => { if (i && t - T[i - 1] > 0.03) most = Math.max(most, (run = t - T[i - 1] < 0.2 ? run + 1 : 0)); }); check(`  ${lv}: quick tiles come in short bursts`, most <= { easy: 0, normal: 2, hard: 2, extreme: 3 }[lv], most); }
+    { let run = 0, most = 0; const T = [...new Set(m.map((n) => n.t))].sort((a, b) => a - b); T.forEach((t, i) => { if (i && t - T[i - 1] > 0.03) most = Math.max(most, (run = t - T[i - 1] < 0.2 ? run + 1 : 0)); }); check(`  ${lv}: quick tiles come in short bursts`, most <= { easy: 0, normal: 2, hard: 3, extreme: 5 }[lv], most); }
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }

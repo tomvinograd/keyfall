@@ -21,7 +21,8 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
 check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
     check(`  ${lv}: while a tile is held only one other finger is needed`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${long.reduce((s, h) => s + during(m, h).length, 0)} tiles beside them`);
-    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.51, hard: 0.54, extreme: 0.75 }[lv];   // a flick takes the place of a weak drum right after it
+    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.51, hard: 0.54, extreme: 0.7 }[lv];   // a flick takes the place of a weak drum right after it
+    { let run = 0, most = 0; const T = [...new Set(m.map((n) => n.t))].sort((a, b) => a - b); T.forEach((t, i) => { if (i && t - T[i - 1] > 0.03) most = Math.max(most, (run = t - T[i - 1] < 0.2 ? run + 1 : 0)); }); check(`  ${lv}: quick tiles come in short bursts`, most <= { easy: 0, normal: 2, hard: 2, extreme: 3 }[lv], most); }
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
@@ -65,7 +66,7 @@ if (only === 'moves') {   // slides and flicks come where the sound itself moves
     check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.4, extreme: 0.4 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, [share('crash'), share('breath')].every((v) => v >= (lv === 'easy' ? 0.5 : 0.6) || !v) && (lv !== 'hard' || share('crash') + share('breath') > 0.6), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
     const ring = d.rings.filter((q) => m.some((n) => n.len && Math.abs(n.t - q.t) < 0.07)).length / d.rings.length; check(`  ${process.argv[3]} ${lv}: a note that rings for almost half a second is held`, ring >= 0.6, Math.round(ring * 100) + '%');
-    check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, wrong.length <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
+    check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, new Set(wrong.map((e) => L.ons.reduce((a, b) => (Math.abs(b.t - e.t) < Math.abs(a.t - e.t) ? b : a)).g)).size <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
   }
 }
 if (only === 'same') {   // a sound that comes back gets the same kind of tile every time

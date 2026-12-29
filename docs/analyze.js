@@ -285,14 +285,18 @@ function lasting(x, peak, ons, band, edge) {
 // holds = how many tiles may be long, hold = the longest one, in beats
 // faint = a sound weaker than this does not end a long tile (none: every sound ends it)
 // same = two tiles in one column are never closer than this; the height of the tiles in game.js depends on it (APART)
+// quick = how many times in a row the next tile may come within QUICK: a burst, not a drum roll
 // turns = how often a slide may bend, bend = seconds between its turns at least
 // flicks = seconds between two flick tiles at least, free = the time after one before the next tile
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
   easy: { same: 0.6, gap: 0.24, rate: 2.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.3, flick: 8, many: 20, free: 0.55, other: 0.5 },
-  normal: { same: 0.5, gap: 0.16, rate: 5.3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 0.85, flick: 13, many: 20, free: 0.4, other: 0.34 },
-  hard: { same: 0.42, gap: 0.11, rate: 6.6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.7, flick: 16, many: 20, free: 0.31, other: 0.25 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, flick: 18, many: 20, free: 0.25, other: 0.2 },
+  normal: { same: 0.5, gap: 0.16, quick: 2, rate: 5.3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 0.85, flick: 13, many: 20, free: 0.4, other: 0.34 },
+  hard: { same: 0.42, gap: 0.11, quick: 1, rate: 5.3, fall: 1.3, w: [1.25, 1, 0.55], pairs: 0.06, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.28, flicks: 0.7, flick: 16, many: 20, free: 0.31, other: 0.29 },
+  extreme: { same: 0.36, gap: 0.1, quick: 2, rate: 6.4, fall: 1.2, w: [1.2, 1, 0.65], pairs: 0.09, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.24, flicks: 0.6, flick: 18, many: 20, free: 0.25, other: 0.25 },
+};
+const QUICK = 0.2, rattles = (all, t, most) => {   // would a tile at t make a run of quick ones longer than that?
+  if (!most) return false; let n = 0; for (const by of [-1, 1]) for (let at = t, z; ; at = z) { z = undefined; for (const q of all) { const d = (q.t - at) * by; if (d > 0.03 && d < QUICK && (z === undefined || d < (z - at) * by)) z = q.t; } if (z === undefined) break; if (++n > most) return true; } return false;
 };
 const LONG = 0.36, HELD = 0.2;   // a shorter sound is an ordinary tile; a note that is heard to go on for LONG is held for HELD at least
 const FREE = 0.15;   // after a long tile: time to lift the finger
@@ -402,7 +406,7 @@ function build(L, level, want = new Map(), flicking = false) {
     const len = beats[i + 1] - beats[i], g = beats[i] + len * q / sub, r = Math.min(0.045, len / sub * 0.45); let o = null;
     while (j < L.ons.length && L.ons[j].t < g - 0.2) j++;
     for (let m = j; m < L.ons.length && L.ons[m].t <= g + r; m++) if (L.ons[m].t >= g - r && (!o || (rate(L.ons[m]) > rate(o)))) o = L.ons[m];
-    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, mel: o.mel, sung: o.sung, last: o.last, tone: o.tone, step: o.step, zip: o.zip, crash: o.crash, twin: o.twin, exact: o.exact, kind: o.kind, w: o.s * (o.last > LONG ? 1.6 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0 });
+    if (o) spots.push({ t: g + (o.t - g) * 0.75, s: o.s, p: o.p, k: o.k, mel: o.mel, sung: o.sung, last: o.last, tone: o.tone, step: o.step, zip: o.zip, crash: o.crash, twin: o.twin, exact: o.exact, kind: o.kind, w: o.s * (o.last > LONG ? 1.6 : 1) * C.w[q === 0 ? 0 : sub === 3 ? 1 : q === 2 ? 1 : 2], beat: len, main: q === 0, half: 2 * q % sub === 0 });
   }
   // clear notes between those parts get a tile too, exactly where they sound
   const seen = spots.map((s) => s.t); let y = 0;
@@ -413,9 +417,12 @@ function build(L, level, want = new Map(), flicking = false) {
     const a = i === 0 ? -1 : beats[i] - 0.05, z = i + 4 < beats.length ? beats[i + 4] - 0.05 : 1e9, here = spots.filter((s) => s.t >= a && s.t < z);
     const len = beats[Math.min(i + 4, beats.length - 1)] - beats[i], busy = here.reduce((x, s) => x + s.s, 0) / (len * avg || 1);
     const big = L.full[i] ?? 0.5; let left = Math.max(1, Math.round(C.rate * len * clamp(0.4 + 0.6 * busy, 0.5, 1.35) * (0.5 + 1.1 * big)));   // calm parts have few tiles, big ones many
-    for (const s of here.sort((x, y) => special(y) - special(x) || !!y.mel - !!x.mel || !!y.sung - !!x.sung || like(y) - like(x) || rings(y) - rings(x) || y.w - x.w)) {
+    for (const s of here.sort((x, y) => special(y) - special(x) || !!y.mel - !!x.mel || (C.gap < 0.15 ? !!y.half - !!x.half : 0) || !!y.sung - !!x.sung || like(y) - like(x) || rings(y) - rings(x) || y.w - x.w)) {
       if (!left && !special(s) && !s.mel) break;
       if (notes.some((o) => Math.abs(o.t - s.t) < C.gap)) continue;
+      if (rattles(notes, s.t, C.quick)) {   // too many quick ones: a note on the beat, or of the melody, takes the place of a weak one between the beats
+        const weak = notes.filter((o) => !o.half && !o.mel && !special(o) && Math.abs(o.t - s.t) < QUICK), rest = notes.filter((o) => !weak.includes(o)); if (!special(s) && (!(s.half || s.mel) || !weak.length || rattles(rest, s.t, C.quick))) continue; for (const o of weak) { notes.splice(notes.indexOf(o), 1); chosen.delete(o.k); }
+      }
       notes.push({ ...s, big }); chosen.add(s.k); if (left) left--;
     }
   }
@@ -544,6 +551,7 @@ function build(L, level, want = new Map(), flicking = false) {
   for (const o of [...spots.filter((o) => o.mel), ...soft].sort((a, b) => a.t - b.t)) {   // a note of the melody that has no tile yet gets one wherever a finger is free
     const drum = (q) => !q.len && !q.flick && !(from.get(q.t) || o).mel, tight = kept.filter((q) => Math.abs(q.t - o.t) < Math.max(C.gap, 0.12)); if (tight.length && !kept.some((q) => Math.abs(q.t - o.t) < 0.06) && !o.soft && tight.every(drum)) for (const q of tight) kept.splice(kept.indexOf(q), 1);   // a drum right beside it makes room
     if (kept.some((q) => q.t - o.t < Math.max(C.gap, 0.12) && o.t - q.t - q.len < (q.path ? LIFT : q.len ? FREE - 0.01 : q.flick ? C.free : Math.max(C.gap, 0.12)))) continue;
+    if (rattles(kept, o.t, C.quick)) { let left = kept; if (!o.soft) for (const q of kept.filter((q) => drum(q) && Math.abs(q.t - o.t) < QUICK).sort((x, y) => (from.get(x.t) || o).s - (from.get(y.t) || o).s)) if (rattles(left, o.t, C.quick)) left = left.filter((p) => p !== q); if (rattles(left, o.t, C.quick)) continue; kept.splice(0, kept.length, ...left); }   // too many quick ones: here too a drum makes room, else no tile
     const i = kept.findIndex((q) => q.t > o.t), at = i < 0 ? kept.length : i, a = kept[at - 1], twin = made.get(o.twin), near = notes.filter((q) => Math.abs(q.t - o.t) < 1.5), want = twin ? twin.c : near.length ? 3 * near.filter((q) => q.p < o.p).length / near.length : 1.5;
     const c = [0, 1, 2, 3].filter((c) => kept.every((q) => Math.abs(q.t - o.t) > 4 || Math.max(o.t - q.t - q.len, q.t - o.t) >= C.same * 0.8 || (q.c !== c && !(q.path || []).some((l) => l[1] === c)))).sort((x, y) => Math.abs(x - want) - Math.abs(y - want) + 0.6 * ((a && a.c === x) - (a && a.c === y)))[0];
     if (c !== undefined) { kept.splice(at, 0, { t: o.t, c, len: 0 }); made.set(o.k, { kind: o.kind, t: o.t, c, len: 0 }); }

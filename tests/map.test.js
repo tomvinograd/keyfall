@@ -2,9 +2,9 @@
 const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
 if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
-// While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and all on one side of it
+// While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
 const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
-const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && new Set(on.map((n) => Math.sign(n.c - spot(h, n.t)))).size < 2 && on.every((n) => n.c !== spot(h, n.t)); });
+const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && on.every((n) => (n.c - spot(h, n.t)) * (h.c < 2 ? 1 : -1) > 0); });
 const legs = (n) => { const out = []; let c = n.c, a = n.t; for (const [d, to] of n.path || []) { out.push({ c, t: a, z: n.t + d }); c = to; a = n.t + d; } out.push({ c, t: a, z: n.t + n.len }); return out; };   // when a tile is in which column
 let bad = 0; const check = (t, ok, x = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + t + '  ' + x); };
 for (const bpm of TEMPOS.filter((b) => String(b) === only)) {

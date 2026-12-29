@@ -403,7 +403,7 @@ function makeMap(L, level) {
     let c = place(); if (c === undefined && sure < 1.6 && Math.abs(d) < 3) { way = -way; c = place(); }   // the pitch says little here: the other way is as good
     if (c === undefined) continue; if (!room) z.c = c + way; n.c = c; n.flick = way; took.push(n.t); if (two) two.gone = true; if (drop) drop.gone = true;   // a flick is played alone, also where two tiles would come together
   }
-  // 7. while a finger holds, the other one plays on: one tile at a time, never two on top of the hold, all on one side of it so that the hands do not cross
+  // 7. while a finger holds, the other one plays on: one tile at a time, never two on top of the hold. A hold in the right half is the right hand's, so the tiles come to the left of it, and the other way round: hands never cross
   const kept = out.filter((n) => !n.gone), more = [];
   for (const [i, h] of kept.entries()) {
     if (!h.len || (h.path && !C.pairs)) continue;   // on Easy a slide is enough by itself
@@ -411,17 +411,13 @@ function makeMap(L, level) {
     const at = (t) => { let c = h.c; for (const [d, to] of way) if (t >= h.t + d) c = to; return c; }, around = (t) => [h.c, ...way.map((l) => l[1])].filter((c, k) => (k ? h.t + way[k - 1][0] : -9) < t + 0.4 && (way[k] ? h.t + way[k][0] : 1e9) > t - 0.4);
     const here = notes.filter((o) => o.t >= h.t + C.other && o.t < end + 0.05 && (!next || next.t - o.t >= Math.max(C.gap, 0.12)) && (C.pairs || o.main) && !way.some(([d]) => Math.abs(h.t + d - o.t) < 0.15)).sort((a, b) => b.w - a.w), pick = [];
     for (const o of here) if (pick.every((q) => Math.abs(q.t - o.t) >= C.other)) pick.push(o);
-    pick.sort((a, b) => a.t - b.t); let best = [];
-    for (const side of [1, -1]) {
-      const got = [];
-      for (const o of pick) {
-        const near = around(o.t), before = got[got.length - 1], can = [0, 1, 2, 3].filter((c) => near.every((q) => (c - q) * side > 0) && [...kept, ...more, ...got].every((q) => q === h || Math.max(o.t - q.t - q.len, q.t - o.t) >= C.same || (q.c !== c && !(q.path || []).some((l) => l[1] === c))));
-        if (!can.length) continue; const up = before ? Math.sign(o.p - before.p) : 0;   // it moves about, up with the pitch if there is room
-        const cost = (c) => (before ? (c === before.c ? 4 : (c - before.c) * up < 0 ? 1 : 0) : 0) + Math.abs(c - at(o.t) - 2 * side) * 0.4; can.sort((a, b) => cost(a) - cost(b)); got.push({ t: o.t, c: can[0], len: 0, p: o.p });
-      }
-      const worth = (g) => g.length + 0.6 * g.filter((q, k) => k && q.c !== g[k - 1].c).length; if (worth(got) > worth(best)) best = got;
+    pick.sort((a, b) => a.t - b.t); const side = h.c < 2 ? 1 : -1, got = [];
+    for (const o of pick) {
+      const near = around(o.t), before = got[got.length - 1], can = [0, 1, 2, 3].filter((c) => near.every((q) => (c - q) * side > 0) && [...kept, ...more, ...got].every((q) => q === h || Math.max(o.t - q.t - q.len, q.t - o.t) >= C.same || (q.c !== c && !(q.path || []).some((l) => l[1] === c))));
+      if (!can.length) continue; const up = before ? Math.sign(o.p - before.p) : 0;   // it moves about, up with the pitch if there is room
+      const cost = (c) => (before ? (c === before.c ? 4 : (c - before.c) * up < 0 ? 1 : 0) : 0) + Math.abs(c - at(o.t) - 2 * side) * 0.4; can.sort((a, b) => cost(a) - cost(b)); got.push({ t: o.t, c: can[0], len: 0, p: o.p });
     }
-    for (const { t, c } of best) more.push({ t, c, len: 0 });
+    for (const { t, c } of got) more.push({ t, c, len: 0 });
   }
   return [...kept, ...more].sort((a, b) => a.t - b.t);
 }

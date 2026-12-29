@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 // While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
 const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
 const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && on.every((n) => (n.c - spot(h, n.t)) * (h.c < 2 ? 1 : -1) > 0); });
@@ -91,5 +91,9 @@ if (only === 'build') {   // 16 calm bars, then the drop, then calm again: the t
   for (let b = 0; b < 48; b++) { const big = b >= 16 && b < 32, src = (b % 4) * bar; for (let i = 0; i < bar && src + i < loop.length; i++) { seed = (seed * 16807) % 2147483647; const s = i / 22050 % (beat / 2); x[b * bar + i] = loop[src + i] * (big ? 0.7 : 0.18) + (big ? (seed / 1073741823.5 - 1) * 0.25 * Math.exp(-s * 25) : 0); } }
   const L = listen(x), a = 16 * bar / 22050, z = 32 * bar / 22050;
   for (const lv in LEVELS) { const m = makeMap(L, lv), big = m.filter((n) => n.t > a && n.t < z).length / (z - a), calm = m.filter((n) => n.t < a - 1 || n.t > z + 2).length / (L.dur - (z - a) - 3); check(`  ${lv}: calm parts have few tiles, big ones many`, big > 1.4 * calm && calm > 0.3, `${calm.toFixed(1)} and ${big.toFixed(1)} a second`); }
+}
+if (only === 'lead') {   // a melody under louder drums: its notes get the tiles
+  const d = require('./leadtune.js')(+process.argv[3]), L = listen(d.x);
+  for (const lv in LEVELS) { const m = makeMap(L, lv), got = d.notes.filter((t) => m.some((n) => Math.abs(n.t - t) < 0.06 || (n.path || []).some(([q]) => Math.abs(n.t + q - t) < 0.08))).length; check(`  ${process.argv[3]} ${lv}: the notes of the melody have tiles, though the drums are louder`, got >= d.notes.length * (lv === 'easy' ? 0.65 : 0.97), `${got} of ${d.notes.length}`); }
 }
 process.exit(bad ? 1 : 0);

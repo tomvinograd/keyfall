@@ -20,7 +20,7 @@ function unpack(b) {
 // ---- the link
 const flow = async (bytes, way, most) => { const r = new Blob([bytes]).stream().pipeThrough(way).getReader(), out = []; let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel(); throw new Error('size'); } out.push(value); } return new Uint8Array(await new Blob(out).arrayBuffer()); };
 async function linkOf(D) {
-  const text = new TextEncoder().encode(JSON.stringify([D.n, D.t, D.g || 0, D.z || 0, D.h, Math.round(D.dur * 100), D.l, D.v, D.k, D.s])), b = new Uint8Array([text.length >> 8, text.length & 255, ...text, ...(D.notes ? pack(D.notes) : [])]);
+  const text = new TextEncoder().encode(JSON.stringify([D.n, D.t, D.g || 0, D.z || 0, D.h, Math.round(D.dur * 100), D.l, D.v, D.k, D.s, D.f ? 1 : 0])), b = new Uint8Array([text.length >> 8, text.length & 255, ...text, ...(D.notes ? pack(D.notes) : [])]);
   let small = null; try { small = await flow(b, new CompressionStream('deflate-raw'), 1e6); } catch {} const zip = small && small.length < b.length, all = zip ? small : b; let s = ''; for (const v of all) s += String.fromCharCode(v);
   return location.origin + location.pathname + '#c=' + (zip ? 1 : 0) + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -28,13 +28,14 @@ const SCALES = ['easy', 'normal', 'hard', 'extreme'], cut = (t, n) => String(t).
 async function readLink(code) {   // everything in it was written by somebody else, so everything is checked
   let b = Uint8Array.from(atob(code.slice(1).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); if (code[0] === '1') b = await flow(b, new DecompressionStream('deflate-raw'), 2e5);
   const len = b[0] * 256 + b[1], a = JSON.parse(new TextDecoder().decode(b.slice(2, 2 + len))), num = (v, most) => { if (!Number.isInteger(v) || v < 0 || v > most) throw new Error('number'); return v; };
-  const D = { id: fnv(new TextEncoder().encode(code)), n: cut(a[0], 20) || 'Your friend', t: cut(a[1], 90) || 'Song', g: num(a[2], 9999999), z: num(a[3], 1e9), h: cut(a[4], 12), dur: num(a[5], 90000) / 100, l: a[6], v: num(a[7], 1e6), k: cut(a[8], 14), s: num(a[9], 1e8), at: Date.now() };
+  const D = { id: fnv(new TextEncoder().encode(code)), n: cut(a[0], 20) || 'Your friend', t: cut(a[1], 90) || 'Song', g: num(a[2], 9999999), z: num(a[3], 1e9), h: cut(a[4], 12), dur: num(a[5], 90000) / 100, l: a[6], v: num(a[7], 1e6), k: cut(a[8], 14), s: num(a[9], 1e8), ...(a.length > 10 && { f: num(a[10], 1) }), at: Date.now() };
   if (D.l === 'map') D.notes = unpack(b.slice(2 + len)); else if (!SCALES.includes(D.l)) throw new Error('level'); return D;
 }
 
 // ---- what friends sent; the tiles of their maps are in IndexedDB as 'dare:' + id
 S.dares ||= [];
-const dareLevel = (D) => (D.l === 'map' ? 'dare' : D.l), dareName = (D) => (D.l === 'map' ? `${D.n}’s map` : LV[D.l]), keyOf = (l) => cur.s.id + '/' + (l === 'dare' ? 'dare' + (cur.D ? cur.D.id : '') : l), dared = () => (cur && cur.D && level === dareLevel(cur.D) ? cur.D : null);
+const dareLevel = (D) => (D.l === 'map' ? 'dare' : D.l), dareName = (D) => (D.l === 'map' ? `${D.n}’s map` : LV[D.l] + (dareFlicks(D) ? ' with flicks' : '')), flicking = (l = level) => !!cur.flicks && SCALES.includes(l), keyOf = (l) => cur.s.id + '/' + (l === 'dare' ? 'dare' + (cur.D ? cur.D.id : '') : l) + (flicking(l) ? FL : '');
+const dareFlicks = (D) => D.l !== 'map' && !!(D.f ?? D.v < 17), dared = () => (cur && cur.D && level === dareLevel(cur.D) && ((D) => D.l === 'map' || dareFlicks(D) === !!cur.flicks)(cur.D) ? cur.D : null);   // up to version 40 (tiles 16) every map had flicks
 async function takeDare(text) {
   let D; try { D = await readLink(text.match(/#c=([\w-]+)/)[1]); } catch (e) { console.warn(e); say('homeMsg', 'This challenge link is damaged. Ask your friend to send it again.'); return; }
   const old = S.dares.find((q) => q.id === D.id);
@@ -72,7 +73,7 @@ async function joinDare(D, s, m, dur) {
 let sending = null;
 function dareOf(score) {
   const s = cur.s, map = level === 'mine' || level === 'dare', notes = cur.maps[level];
-  return { t: s.title, g: s.g || 0, z: s.size || 0, h: s.id === 'demo' ? 'demo' : s.h || '', dur: cur.buf.duration, l: map ? 'map' : level, v: TILES, k: looks(notes), s: score, notes: map ? notes : null };
+  return { t: s.title, g: s.g || 0, z: s.size || 0, h: s.id === 'demo' ? 'demo' : s.h || '', dur: cur.buf.duration, l: map ? 'map' : level, v: TILES, k: looks(notes), f: flicking() ? 1 : 0, s: score, notes: map ? notes : null };
 }
 function askName(D) {
   sending = D; $('whoText').textContent = D.s ? `Your friend gets a link with your ${D.s.toLocaleString('en')} points on ${D.t}, and plays the same tiles.` : `Your friend gets a link with your map of ${D.t}.`; $('whoSong').hidden = D.h === 'demo' || !!D.g; $('whoMsg').hidden = true; $('whoSend').textContent = 'Send'; $('name').value = S.name || ''; $('who').showModal(); if (!S.name) $('name').focus();
@@ -82,7 +83,7 @@ async function copy(t) {
 }
 $('whoForm').onsubmit = async (e) => {
   e.preventDefault(); const D = sending, n = cut($('name').value, 20); if (!n) { $('name').focus(); return; } S.name = n; save();
-  const url = await linkOf({ ...D, n }), text = D.s ? `${n} scored ${D.s.toLocaleString('en')} on “${D.t}” (${D.l === 'map' ? 'own map' : LV[D.l]}) in Keyfall. Can you beat it?` : `${n} made a Keyfall map for “${D.t}”. Can you play it?`;
+  const url = await linkOf({ ...D, n }), text = D.s ? `${n} scored ${D.s.toLocaleString('en')} on “${D.t}” (${D.l === 'map' ? 'own map' : dareName(D)}) in Keyfall. Can you beat it?` : `${n} made a Keyfall map for “${D.t}”. Can you play it?`;
   if (navigator.share) try { await navigator.share({ text, url }); $('who').close(); return; } catch (x) { if (x.name === 'AbortError') return; }
   say('whoMsg', (await copy(text + ' ' + url)) ? 'The link is copied. Paste it in a chat with your friend.' : 'The link could not be copied on this device.');
 };

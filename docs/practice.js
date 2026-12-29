@@ -39,7 +39,7 @@ function hardest(times) {   // after a whole song: keeps what was missed, and te
 const long = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s) % 60).padStart(2, '0');
 function openDrill() { if (!cur || !cur.maps) return; go('practice'); say('drillMsg'); drillList(); }
 function drillList(at = -1) {
-  if (!(S.pace in PACES)) S.pace = 0; const P = partsOf(cur.maps[level], cur.beats, cur.buf.duration), m = slips(), top = Math.max(1, ...m.map((v) => v || 0)); $('drillSong').textContent = `${cur.s.title}, ${LV[level]}`;
+  if (!(S.pace in PACES)) S.pace = 0; const P = partsOf(cur.maps[level], cur.beats, cur.buf.duration), m = slips(), top = Math.max(1, ...m.map((v) => v || 0)); $('drillSong').textContent = `${cur.s.title}, ${LV[level]}${flicking() ? ' with flicks' : ''}`;
   document.querySelectorAll('#speeds button').forEach((b, i) => { b.setAttribute('aria-checked', i === S.pace); b.onclick = () => { S.pace = i; save(); drillList(); }; });
   $('parts').replaceChildren(...P.map((p, i) => { const l = document.createElement('li'), b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span'); t.textContent = `${long(p.a)} to ${long(p.z > cur.buf.duration - 0.5 ? cur.buf.duration : p.z)}`; s.textContent = m[i] ? `${m[i]} missed` : m[i] === 0 ? 'All hit' : `${p.notes.length} tiles`; if (m[i]) s.className = m[i] === top ? 'most' : 'some'; else if (m[i] === 0) s.className = 'none'; b.append(t, s); b.onclick = () => practise(i, S.pace); l.append(b); return l; }));
   if (at >= 0 && $('parts').children[at]) $('parts').children[at].scrollIntoView({ block: 'center' });

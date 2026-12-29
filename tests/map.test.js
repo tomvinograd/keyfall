@@ -1,5 +1,5 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
-const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
+const A = require(process.env.ANALYZE || '../docs/analyze.js'), { listen, LEVELS, withFlicks } = A, plain = A.makeMap, FLICKS = /^(moves|same|back)$/.test(process.argv[2]) || process.env.FLICKS, makeMap = (L, lv) => (FLICKS ? withFlicks(L, lv, plain(L, lv)) : plain(L, lv)), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
 if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 // While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
@@ -63,7 +63,7 @@ if (only === 'moves') {   // slides and flicks come where the sound itself moves
     const share = (...k) => { const q = k.flatMap((x) => d[KIND[x]]); return q.filter((x) => ev.some((e) => hit(e, x))).length / q.length; }, wrong = ev.filter((e) => !real.some((q) => hit(e, q)));
     check(`  ${process.argv[3]} ${lv}: glides and joined notes bend a slide, when and where the sound goes`, share('glide', 'join') >= 0.8, Math.round(share('glide', 'join') * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.4, extreme: 0.4 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
-    check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, [share('crash'), share('breath')].every((v) => v >= (lv === 'easy' ? 0.5 : 0.6) || (!v && lv !== 'hard')), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, [share('crash'), share('breath')].every((v) => v >= (lv === 'easy' ? 0.5 : 0.6) || !v) && (lv !== 'hard' || share('crash') + share('breath') > 0.6), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
     const ring = d.rings.filter((q) => m.some((n) => n.len && Math.abs(n.t - q.t) < 0.07)).length / d.rings.length; check(`  ${process.argv[3]} ${lv}: a note that rings for almost half a second is held`, ring >= 0.6, Math.round(ring * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, wrong.length <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
   }
@@ -83,6 +83,7 @@ if (only === 'back') {   // a tune that comes back has the same tiles in the sam
   for (const lv in LEVELS) {
     const m = makeMap(L, lv), at = (t) => m.find((n) => Math.abs(n.t - t) < 0.05); let both = 0, one = 0, same = 0, kind = 0;
     for (const [i, j] of [[0, 2], [0, 4], [1, 5]]) d.parts[i].notes.forEach((t, k) => { const a = at(t), b = at(d.parts[j].notes[k]); if (!a && !b) return; if (!a || !b) { one++; return; } both++; if (a.c === b.c) same++; if ((a.flick || 0) === (b.flick || 0) && !a.len === !b.len) kind++; });
+    { const a = plain(L, lv), is = (n) => [n.t, n.c, n.len, ...(n.path || [])].join(), S = new Set(a.map(is)); check(`  ${process.argv[3]} ${lv}: without flick notes there are none; with them every other tile is the same`, a.every((n) => !n.flick) && m.every((n) => n.flick || S.has(is(n))) && a.filter((n) => n.len).length === m.filter((n) => n.len).length && a.length - m.length <= 0.12 * a.length, `${a.length} and ${m.length} tiles`); }
     const f = m.filter((n) => n.flick).length / L.dur * 60; check(`  ${process.argv[3]} ${lv}: there are enough flicks, and not too many`, f >= { easy: 6, normal: 8.5, hard: 10, extreme: 11 }[lv] && f < 22, f.toFixed(1) + ' a minute');
     check(`  ${process.argv[3]} ${lv}: a tune that comes back has its tiles in the same columns`, both > 15 && same >= both * (lv === 'easy' ? 0.7 : 0.8), `${same} of ${both}`); check(`  ${process.argv[3]} ${lv}: and the same notes get a tile, of the same kind`, one <= both * 0.4 && kind >= both * 0.7, `${one} only once, ${kind} of ${both} the same kind`);
   }

@@ -304,10 +304,10 @@ const KEPT = { flick: 0.6, hold: 0.5 }, SHARE = { flick: 0.4, hold: 0.25 };   //
 const ONTO = 0.16, BEND = 0.16;   // a slide starts to bend this many seconds before a turn, and ends as long after it, or less when turns are close (game.js)
 
 // The same sound gets the same kind of tile every time it comes: the map is made once, then it is decided for every sound what it is, and the map is made again
-function makeMap(L, level) {
-  const C = LEVELS[level], names = naming(L), first = build(L, level), not = new Set(); let m = first;
+function makeMap(L, level, flicking) {   // flicking: only to find out where flicks fit, see withFlicks
+  const C = LEVELS[level], names = naming(L), first = build(L, level, undefined, flicking), not = new Set(); let m = first;
   for (let round = 0; round < 8; round++) {   // what cannot be kept most of the times is not done at all: then that sound is a tap, always
-    const want = kinds(L, C, first, names, not), tiles = new Map(), count = new Map(); m = build(L, level, want); for (const n of m.out) if (n.flick || n.len) tiles.set(n.t, n);
+    const want = kinds(L, C, first, names, not, flicking), tiles = new Map(), count = new Map(); m = build(L, level, want, flicking); for (const n of m.out) if (n.flick || n.len) tiles.set(n.t, n);
     const by = new Map(m.notes.map((o) => [o.k, tiles.get(o.t)])); for (const [k, w] of want) { if (!w.key) continue; const n = by.get(k), v = count.get(w.key) || [0, 0, w.flick ? KEPT.flick : KEPT.hold]; v[0]++; if (n && (w.flick ? n.flick : n.len)) v[1]++; count.set(w.key, v); }
     let more = false; for (const [key, [all, ok, part]] of count) if (ok < all * part) { not.add(key); more = true; } if (!more) break;
   }
@@ -361,7 +361,7 @@ function naming(L) {
   }
   return names;
 }
-function kinds(L, C, { out, notes, flicks }, names, not) {
+function kinds(L, C, { out, notes, flicks }, names, not, flicking) {
   const want = new Map(), tile = new Map(out.map((n) => [n.t, n])), at = new Map(notes.map((o) => [o.k, o])), mid = (v) => v.sort((a, b) => a - b)[v.length >> 1], bends = out.flatMap((n) => (n.path || []).map(([d]) => n.t + d));
   const group = (list, name) => { const m = new Map(); for (const o of list) { const k = name(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); } return m; }, short = (key) => key.endsWith('S');
   const judge = (key, all) => {   // how many of them would be a flick, held, or a bend in a slide, on their own
@@ -390,11 +390,11 @@ function kinds(L, C, { out, notes, flicks }, names, not) {
     const seen = all.map((o) => at.get(o.k)).filter(Boolean), n = seen.length || 1, t = inTime(seen), gaps = t.slice(1).map((v, i) => v - t[i]), up = seen.reduce((a, o) => a + (Math.sign(o.step || 0) || Math.sign(before(o)) / 2), 0);
     return { key, all, seen, stands: seen.reduce((a, o) => a + o.out, 0) / n, leap: seen.reduce((a, o) => a + Math.min(1, Math.abs(o.step || 0) / 7), 0) / n, ok: seen.length > all.length / 2 && gaps.filter((v) => v >= C.flicks).length >= gaps.length * 0.8 && seen.filter(under).length <= n * 0.3, dir: up < 0 ? -1 : 1 };
   }).filter((q) => q.ok && !not.has(q.key) && q.stands >= (q.all.length > 1 ? 0.6 : 0.7)).sort((a, b) => b.stands + 0.3 * b.leap - a.stands - 0.3 * a.leap);
-  for (const far of [4, 2, C.flicks]) for (const q of could) {
+  if (flicking) for (const far of [4, 2, C.flicks]) for (const q of could) {
     if (more < q.seen.length || q.used || q.seen.filter((o) => !clash(o, far)).length < q.seen.length * 0.7) continue; q.used = true; flick(q); flicked.push(...q.seen); more -= q.seen.length; }
   return want;
 }
-function build(L, level, want = new Map()) {
+function build(L, level, want = new Map(), flicking = false) {
   const C = LEVELS[level], { beats, sub } = L, spots = [], special = (o) => { const w = want.get(o.k); return !!w && !!(w.flick || w.hold); };
   // 1. note starts that sit on the beat or on an even part of it
   let j = 0; const rate = (o) => o.s + 9 * special(o) + 5 * !!o.mel + 3 * !!o.sung;
@@ -500,7 +500,7 @@ function build(L, level, want = new Map()) {
       const free = [0, 1, 2, 3].filter((q) => q !== c && o.t - last[q] >= C.same).sort((a, b) => Math.abs(a - c) - Math.abs(b - c) || last[a] - last[b]); if (free.length) c = free[0]; else return;
     }
     // 4. long tiles: a tone that goes on until the tune moves (o.last; drums may play over it), or any sound with silence after it
-    let gap = (next ? next.t : L.dur) - o.t, len = special(o) || holds < 1 + out.length * C.holds ? lengthOf(o, i) : 0; let F = flickOf(o, i); if (F && F[0] < 3 && !o.crash && want.size && !want.get(o.k) && o.out < PLAIN + 0.1) F = null;   // a flick is for what stands out
+    let gap = (next ? next.t : L.dur) - o.t, len = special(o) || holds < 1 + out.length * C.holds ? lengthOf(o, i) : 0; let F = flicking ? flickOf(o, i) : null; if (F && F[0] < 3 && !o.crash && want.size && !want.get(o.k) && o.out < PLAIN + 0.1) F = null;   // a flick is for what stands out
      if (twin && want.size && !want.get(o.k)) F = twin.F; if (F) flicks.set(o.t, F); if (F && F[0] >= 1.5 && o.last < LONG) len = 0; if (twin && !special(o) && !twin.len && !(o.last > LONG)) len = 0; else if (twin && twin.len && !len && !twin.path && !(F && F[0] >= 1.5)) len = lengthLike(o, twin.len); const held = !!len; let S = (want.get(o.k) || {}).flick || (o.zip && o.last < LONG) ? null : slideOf(o, i, len); if (twin && !(F && F[0] >= 1.5)) { if (!twin.path) S = S && S.turns.some((m) => L.joins.some((j) => (j.held || j.swoop) && Math.abs(j.t - m.t) < 0.02)) ? S : null; else if (!S && flowing(o.t, o.t + twin.len) && !busy(o.t, o.t + twin.len) && twin.turns.some((m) => moves(m.t - twin.t + o.t))) S = { turns: twin.turns.map((m) => ({ ...m, t: m.t - twin.t + o.t })), end: o.t + twin.len }; }
     if (S) { const sung = struck.find((q) => q.t > o.t + 0.06 && !S.turns.some((m) => Math.abs(m.t - q.t) < 0.12)); if (sung) { const stop = sung.t - LIFT - 0.015, t = S.turns.filter((m) => m.t + TAIL <= stop); if (!S.turns.some((m) => m.swoop && m.t + TAIL > stop)) S = t.length ? { turns: t, end: Math.min(S.end, stop) } : null; } }   // or for the next note of the melody
     if (S) S.end = Math.min(S.end, Math.max(S.turns[S.turns.length - 1].t + TAIL, nextOne(o, true) - LIFT));   // a slide only for a flick
@@ -565,6 +565,20 @@ function build(L, level, want = new Map()) {
   return { out: [...kept, ...more].sort((a, b) => a.t - b.t), notes, flicks };
 }
 
-const allMaps = (x) => { const L = listen(x), m = {}; for (const k in LEVELS) m[k] = makeMap(L, k); return { dur: L.dur, bpm: L.bpm, beats: L.beats, maps: m }; };
-if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, FREE, listen, makeMap, melody, allMaps };
+// Flick notes are a choice of the player, song by song. This gives the same map with some of its taps as flicks, at the sounds that are flicks in a map made for flicking.
+// All other tiles stay as they are, except right beside a flick: a drum there makes room, and the tile itself may move over one column
+function withFlicks(L, level, map) {
+  const C = LEVELS[level], tiles = map.map((n) => ({ ...n })), mel = L.ons.filter((o) => o.mel).map((o) => o.t), sung = (n) => n.len || mel.some((t) => Math.abs(t - n.t) < 0.045), holds = map.filter((n) => n.len); let last = -9;
+  const clear = (n, c, but) => tiles.every((q) => q === n || but.includes(q) || Math.abs(q.t - n.t) > 4 || Math.max(n.t - q.t - q.len, q.t - n.t) >= C.same * 0.8 || (q.c !== c && !(q.path || []).some((l) => l[1] === c)));
+  for (const f of makeMap(L, level, true)) {
+    if (!f.flick || f.t - last < C.flicks) continue; const all = tiles.filter((n) => Math.abs(n.t - f.t) < 0.03), n = all.find((q) => q.c === f.c) || all[0]; if (!n || all.some((q) => q.len) || holds.some((h) => n.t > h.t && n.t < h.t + h.len + 0.1)) continue;
+    const drop = all.filter((q) => q !== n), at = tiles.indexOf(n), next = tiles.slice(at + 1).filter((q) => !drop.includes(q)); while (next.length && next[0].t - n.t < C.free && !sung(next[0])) drop.push(next.shift());
+    const [z, y] = next, room = !z || z.t - n.t >= C.free, near = z && z.t - n.t >= ONTO && !(y && y.t - z.t < 0.1);
+    const way = [[n.c, f.flick], [n.c - f.flick, f.flick], [n.c, -f.flick], [n.c + f.flick, -f.flick]].find(([c, w]) => c >= 0 && c <= 3 && c + w >= 0 && c + w <= 3 && (room || (near && z.c === c + w)) && (c === n.c || clear(n, c, drop))); if (!way) continue;
+    [n.c, n.flick] = way; last = n.t; for (const q of drop) tiles.splice(tiles.indexOf(q), 1);
+  }
+  return tiles;
+}
+const allMaps = (x) => { const L = listen(x), m = {}, f = {}; for (const k in LEVELS) { m[k] = makeMap(L, k); f[k] = withFlicks(L, k, m[k]); } return { dur: L.dur, bpm: L.bpm, beats: L.beats, maps: m, flicks: f }; };
+if (typeof module !== 'undefined') module.exports = { RATE, LEVELS, FREE, listen, makeMap, withFlicks, melody, allMaps };
 else if (typeof WorkerGlobalScope !== 'undefined') onmessage = (e) => { try { postMessage(allMaps(e.data)); } catch (x) { postMessage({ error: String(x) }); } };

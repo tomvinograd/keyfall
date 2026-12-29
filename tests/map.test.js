@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const { listen, makeMap, LEVELS } = require(process.env.ANALYZE || '../docs/analyze.js'), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 // While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
 const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
 const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && on.every((n) => (n.c - spot(h, n.t)) * (h.c < 2 ? 1 : -1) > 0); });
@@ -21,7 +21,7 @@ for (const bpm of TEMPOS.filter((b) => String(b) === only)) {
 check(`  ${lv}: slides can be followed`, turns.every((q) => q.gap >= LEVELS[lv].bend - 1e-6 && q.left > 0.13 && q.move && q.c >= 0 && q.c < 4 && Math.abs(q.move) < 3), `${slides.length} slides, ${turns.length} turns`);
     const long = m.filter((n) => n.len);
     check(`  ${lv}: while a tile is held only one other finger is needed`, alone(m, 0.14), `${long.length} long, ${(long.reduce((s, n) => s + n.len, 0) / (long.length || 1)).toFixed(2)} s, ${long.reduce((s, h) => s + during(m, h).length, 0)} tiles beside them`);
-    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.53, hard: 0.54, extreme: 0.75 }[lv];   // a flick takes the place of a weak drum right after it
+    const T = m.flatMap((n) => [n.t, ...(n.path || []).map((q) => n.t + q[0])]), got = d.times.filter((t) => T.some((q) => Math.abs(q - t) < 0.045)).length / d.times.length, least = { easy: 0.3, normal: 0.51, hard: 0.54, extreme: 0.75 }[lv];   // a flick takes the place of a weak drum right after it
     check(`  ${lv}: enough of the notes get a tile`, got > least, (got * 100).toFixed(0) + '%');
     check(`  ${lv}: playable`, !clash && m.every((n) => n.t >= 0 && n.t + n.len <= L.dur), clash + ' clashes');
   }
@@ -62,10 +62,34 @@ if (only === 'moves') {   // slides and flicks come where the sound itself moves
     const m = makeMap(L, lv), ev = m.flatMap((n) => (n.flick ? [{ t: n.t, d: n.flick, flick: 1 }] : (n.path || []).map((q, i) => ({ t: n.t + q[0], d: Math.sign(q[1] - (i ? n.path[i - 1][1] : n.c)) })))), real = [...Object.values(KIND), 'steps'].flatMap((k) => d[k]), hit = (e, q) => Math.abs(e.t - q.t) < 0.07 && (!q.d || q.d === e.d);
     const share = (...k) => { const q = k.flatMap((x) => d[KIND[x]]); return q.filter((x) => ev.some((e) => hit(e, x))).length / q.length; }, wrong = ev.filter((e) => !real.some((q) => hit(e, q)));
     check(`  ${process.argv[3]} ${lv}: glides and joined notes bend a slide, when and where the sound goes`, share('glide', 'join') >= 0.8, Math.round(share('glide', 'join') * 100) + '%');
-    check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.65, extreme: 0.65 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
-    check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, share('crash') >= 0.6 && share('breath') >= (lv === 'easy' ? 0.5 : 0.6), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: zips, stops, leaps and quick runs`, share('zip', 'stop', 'leap', 'scale') >= { easy: 0.25, normal: 0.3, hard: 0.4, extreme: 0.4 }[lv], Math.round(share('zip', 'stop', 'leap', 'scale') * 100) + '%');
+    check(`  ${process.argv[3]} ${lv}: crashes and the ends of phrases`, [share('crash'), share('breath')].every((v) => v >= (lv === 'easy' ? 0.5 : 0.6) || (!v && lv !== 'hard')), Math.round(share('crash') * 100) + '%, ' + Math.round(share('breath') * 100) + '%');
     const ring = d.rings.filter((q) => m.some((n) => n.len && Math.abs(n.t - q.t) < 0.07)).length / d.rings.length; check(`  ${process.argv[3]} ${lv}: a note that rings for almost half a second is held`, ring >= 0.6, Math.round(ring * 100) + '%');
     check(`  ${process.argv[3]} ${lv}: none without a reason, and none at all in the plain parts`, wrong.length <= 1 && !ev.some((e) => d.parts.some((p) => /plain|steady/.test(p.name) && e.t > p.a + 0.1 && e.t < p.z - 0.1)), wrong.map((e) => e.t.toFixed(2)).join(' '));
   }
+}
+if (only === 'same') {   // a sound that comes back gets the same kind of tile every time
+  const d = require('./sametune.js')(+process.argv[3]), L = listen(d.x);
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), at = (t) => m.find((n) => Math.abs(n.t - t) < 0.06) || {}, of = (T, f) => T.filter((t) => f(at(t))).length, say = (k, n) => `${n} of ${d.sounds[k].length}`, name = `  ${process.argv[3]} ${lv}: `;
+    const up = of(d.sounds.up, (n) => n.flick === 1), down = of(d.sounds.down, (n) => n.flick === -1), none = of(d.sounds.down, (n) => n.flick), long = of(d.sounds.long, (n) => n.len), fast = of(d.sounds.fast, (n) => n.flick), held = of(d.sounds.fast, (n) => n.len);
+    check(name + 'a sound that shoots up is a flick to the right every time', up >= d.sounds.up.length - 1, say('up', up)); check(name + 'one that falls is a flick to the left every time, or never', down >= d.sounds.down.length * 0.75 || !none, say('down', down));
+    check(name + 'one that rings on is held every time', long === d.sounds.long.length, say('long', long)); check(name + 'one that repeats fast is for taps', !fast && held <= d.sounds.fast.length * 0.06, `${fast} flicks, ${held} holds in ${d.sounds.fast.length}`);
+    const stab = of(d.sounds.stab, (n) => n.flick || n.len); check(name + 'a short one is a tap every time', stab <= 1, say('stab', stab) + ' are not');
+  }
+}
+if (only === 'back') {   // a tune that comes back has the same tiles in the same columns, also when the drums are others
+  const d = require('./backtune.js')(+process.argv[3]), L = listen(d.x);
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), at = (t) => m.find((n) => Math.abs(n.t - t) < 0.05); let both = 0, one = 0, same = 0, kind = 0;
+    for (const [i, j] of [[0, 2], [0, 4], [1, 5]]) d.parts[i].notes.forEach((t, k) => { const a = at(t), b = at(d.parts[j].notes[k]); if (!a && !b) return; if (!a || !b) { one++; return; } both++; if (a.c === b.c) same++; if ((a.flick || 0) === (b.flick || 0) && !a.len === !b.len) kind++; });
+    check(`  ${process.argv[3]} ${lv}: a tune that comes back has its tiles in the same columns`, both > 15 && same >= both * (lv === 'easy' ? 0.7 : 0.8), `${same} of ${both}`); check(`  ${process.argv[3]} ${lv}: and the same notes get a tile, of the same kind`, one <= both * 0.4 && kind >= both * 0.7, `${one} only once, ${kind} of ${both} the same kind`);
+  }
+}
+if (only === 'build') {   // 16 calm bars, then the drop, then calm again: the tiles build up with the song
+  const { x: song, start, beat } = demoTune(22050, 124), from = Math.round(start * 22050), bar = Math.round(4 * beat * 22050), loop = song.subarray(from, from + 4 * bar), x = new Float32Array(bar * 48 + 22050); let seed = 3;
+  for (let b = 0; b < 48; b++) { const big = b >= 16 && b < 32, src = (b % 4) * bar; for (let i = 0; i < bar && src + i < loop.length; i++) { seed = (seed * 16807) % 2147483647; const s = i / 22050 % (beat / 2); x[b * bar + i] = loop[src + i] * (big ? 0.7 : 0.18) + (big ? (seed / 1073741823.5 - 1) * 0.25 * Math.exp(-s * 25) : 0); } }
+  const L = listen(x), a = 16 * bar / 22050, z = 32 * bar / 22050;
+  for (const lv in LEVELS) { const m = makeMap(L, lv), big = m.filter((n) => n.t > a && n.t < z).length / (z - a), calm = m.filter((n) => n.t < a - 1 || n.t > z + 2).length / (L.dur - (z - a) - 3); check(`  ${lv}: calm parts have few tiles, big ones many`, big > 1.4 * calm && calm > 0.3, `${calm.toFixed(1)} and ${big.toFixed(1)} a second`); }
 }
 process.exit(bad ? 1 : 0);

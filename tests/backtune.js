@@ -1,0 +1,10 @@
+// A made-up song for map.test.js: two tunes of 4 bars, A B A C A B, where the last ones have other drums. { x, parts: [{ name, a, notes }] }
+module.exports = (bpm = 124) => {
+  const R = 22050, beat = 60 / bpm, order = ['A', 'B', 'A', 'C', 'A', 'B'], x = new Float32Array(Math.ceil((order.length * 16 * beat + 2) * R)), parts = []; let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
+  const tone = (t, m, len, v) => { const a = Math.round(t * R), n = Math.round(len * R), f = 440 * 2 ** ((m - 69) / 12); for (let i = 0; i < n + 400; i++) { let y = 0; for (let h = 1; h <= 7; h++) y += Math.sin(6.28318530718 * f * h * i / R) / h; x[a + i] += y * v * Math.min(1, i / 120) * (i > n ? 1 - (i - n) / 400 : 1); } };
+  const kick = (t) => { let p = 0; for (let i = 0; i < 4000; i++) { const s = i / R; p += 2 * Math.PI * (48 + 150 * Math.exp(-s * 40)) / R; x[Math.round(t * R) + i] += Math.sin(p) * Math.exp(-s * 16) * 0.5; } }, hiss = (t, v, d) => { for (let i = 0; i < 3500; i++) x[Math.round(t * R) + i] += rnd() * v * Math.exp(-i / R * d); };
+  // [beat, pitch, beats long]
+  const tunes = { A: [[0, 69, 0.4], [1, 72, 0.4], [1.5, 76, 0.4], [2.5, 74, 0.4], [4, 72, 1.8], [6, 67, 0.4], [7, 69, 0.4], [8, 69, 0.4], [9, 72, 0.4], [9.5, 79, 0.4], [10.5, 76, 0.4], [12, 74, 2.6]], B: [[0, 81, 0.9], [1, 79, 0.4], [2, 76, 0.4], [3, 72, 0.4], [3.5, 74, 0.4], [5, 76, 1.8], [8, 81, 0.9], [9, 83, 0.4], [10, 79, 0.4], [11, 74, 0.4], [12.5, 72, 1.8]], C: [[0, 60, 2.8], [3, 64, 0.4], [4, 62, 2.8], [8, 57, 2.8], [11, 65, 0.4], [12, 59, 2.8]] };
+  order.forEach((name, k) => { const a = 0.5 + k * 16 * beat, late = k > 3; for (let b = 0; b < 16; b++) { kick(a + b * beat); if (late) { hiss(a + (b + 0.5) * beat, 0.16, 60); if (b % 2) hiss(a + b * beat, 0.2, 25); } } for (const [b, m, len] of tunes[name]) tone(a + b * beat, m, len * beat, 0.25); parts.push({ name, a, notes: tunes[name].map(([b]) => a + b * beat) }); });
+  let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); for (let i = 0; i < x.length; i++) x[i] /= top; return { x, parts };
+};

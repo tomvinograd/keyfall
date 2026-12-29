@@ -18,7 +18,7 @@ module.exports = (bpm = 120) => {
       if (name === 'leap') { tone(t, 62, 0.45, 0.25); tone(t + beat, 62 + 12, 0.2, 0.3); out.leaps.push({ t: t + beat, d: 1 }); out.steps.push({ t, d: -1 }); out.rings.push({ t }); }
       if (name === 'scale') { [0, 2, 4, 5].forEach((d, i) => tone(t + i * beat / 2, 64 + d * up, beat / 2 - 0.02, 0.25)); out.runs.push({ t: t + 1.5 * beat, d: up }); out.steps.push({ t, d: bar ? up : 0 }); }
       if (name === 'crash') { tone(t + beat, 67, 0.2, 0.25); tone(t + 3 * beat, 67, 0.2, 0.25); if (bar % 2) { const a = Math.round(t * R); for (let i = 0; i < R * 1.5; i++) x[a + i] += rnd() * 0.45 * Math.exp(-i / R * 2.2); out.crashes.push({ t }); } }
-      if (name === 'breath') { for (let i = 0; i < 3; i++) tone(t + i * beat / 2, [67, 69, 67][i], 0.34 * beat, 0.25); out.breaths.push({ t: t + beat }); }
+      if (name === 'breath') { for (let i = 0; i < 3; i++) tone(t + i * beat / 2, [67, 69, 71][i], 0.34 * beat, 0.25); out.breaths.push({ t: t + beat }); }
     }
   });
   let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); for (let i = 0; i < x.length; i++) x[i] /= top; return { x, ...out };

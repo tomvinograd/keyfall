@@ -1,6 +1,6 @@
 // Keeps the game's own files on the device, so it opens at once and with no network. Downloaded songs are kept by app.js, not here.
 // A change to the game = a new number here and in app.js (VERSION).
-const CACHE = 'keyfall-43', FILES = ['./', 'style.css', 'demo.js', 'game.js', 'scene.js', 'archivo.woff2', 'heebo-hebrew.woff2', 'app.js', 'edit.js', 'practice.js', 'goals.js', 'dare.js', 'analyze.js', 'manifest.webmanifest', 'icon3-192.png'];
+const CACHE = 'keyfall-44', FILES = ['./', 'style.css', 'demo.js', 'game.js', 'scene.js', 'archivo.woff2', 'heebo-hebrew.woff2', 'app.js', 'edit.js', 'practice.js', 'goals.js', 'dare.js', 'analyze.js', 'manifest.webmanifest', 'icon3-192.png'];
 // Made for a bad connection: a file that arrived stays, so the next try goes on from there; each file is tried a few times;
 // pictures and fonts are taken from the version before. So a changed picture or font needs a new file name.
 const SAME = /\.(woff2|png)$/;

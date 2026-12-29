@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 43, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 44, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -15,6 +15,7 @@ if (S.v < 3) {   // version 30: Audius is gone. Its downloaded songs are files o
   S.away = S.songs.filter((s) => s.au && !s.kept); S.songs = S.songs.filter((s) => !s.au || s.kept); for (const s of S.songs) if (s.au) { s.file = true; delete s.au; delete s.kept; delete s.page; delete s.art; }
   delete S.style; S.v = 3; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {}
 }
+if (S.v < 4) { if (S.speed !== 1) S.speed = Math.max(0.3, Math.round(S.speed / 1.5 * 10) / 10) || 1; S.v = 4; try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} }   // version 44: the same once more
 const save = () => { try { localStorage.setItem('keyfall', JSON.stringify(S)); } catch {} };
 const db = (mode, f) => new Promise((ok, no) => {
   const o = indexedDB.open('keyfall', 1); o.onupgradeneeded = () => o.result.createObjectStore('files'); o.onerror = () => no(o.error);
@@ -174,7 +175,7 @@ $('flicky').firstElementChild.onchange = (e) => { if (!cur || !cur.both) return;
 const timing = () => document.querySelectorAll('.off').forEach((e) => (e.textContent = !S.offset ? 'normal' : `${Math.abs(S.offset)} ms ${S.offset < 0 ? 'earlier' : 'later'}`));
 const nudge = (d) => { S.offset = Math.max(-500, Math.min(500, S.offset + d)); save(); timing(); if (G.on) G.offset = S.offset / 1000; };   // also in the middle of a paused game
 // how fast the tiles fall: the player's choice, for all songs; the notes stay on the beat
-const pace = (d = 0) => { S.speed = Math.max(0.4, Math.min(2, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
+const pace = (d = 0) => { S.speed = Math.max(0.3, Math.min(2, Math.round((S.speed + d) * 10) / 10)) || 1; G.fast = S.speed; document.querySelectorAll('.fast').forEach((e) => (e.textContent = S.speed === 1 ? 'normal' : S.speed + '×')); if (d) save(); };
 pace(); document.querySelectorAll('.slower').forEach((b) => (b.onclick = () => pace(-0.1))); document.querySelectorAll('.faster').forEach((b) => (b.onclick = () => pace(0.1)));
 document.querySelectorAll('.less').forEach((b) => (b.onclick = () => nudge(-20))); document.querySelectorAll('.more').forEach((b) => (b.onclick = () => nudge(20)));
 G.knows = { slide: !!S.slides, flick: !!S.flicks }; G.learnt = (k) => { S[k + 's'] = true; save(); };   // the first slide and the first flick are explained

@@ -1,7 +1,7 @@
 // Playing a map: the clock, the taps and the score. What it looks like is in scene.js.
 'use strict';
 const HIT = [[0.045, 100, 'Perfect'], [0.09, 70, 'Great'], [0.14, 40, 'Good']], LATE = 0.14, LINE = 0.8, HOLD = 50, TURN = 50, FLICK = 50, KEYS = 'dfjk';
-const FALL = { easy: 1.96, normal: 1.69, hard: 1.6, extreme: 1.5, mine: 1.51 };   // seconds from the top to the line, at normal speed
+const FALL = { easy: 1.31, normal: 1.13, hard: 1.07, extreme: 1, mine: 1.01 };   // seconds from the top to the line, at normal speed
 const APART = { easy: 0.6, normal: 0.5, hard: 0.42, extreme: 0.36 };   // tiles in one column are at least this far apart: `same` in analyze.js
 // A flick tile has flick: 1 (to the right) or -1: after the tap the finger moves that way.
 // A slide is a long tile with a path: [[seconds after its start, the column it goes to], ...]. It is between the two columns at that moment.

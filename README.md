@@ -9,7 +9,7 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Not YouTube:** a page cannot hear a video, and YouTube does not allow hiding it. Versions 2 to 4 did it by guessing the beat, and it was not good enough.
 - **Music file:** the whole song. The file stays on the device.
 - **Share menu (Android, installed):** a music file or a link shared to Keyfall opens in it. `sw.js` receives it.
-- **Tile speed:** 0.4 to 2 times the normal one, on the song page and in a paused game. It only changes how fast tiles fall, not the notes.
+- **Tile speed:** 0.3 to 2 times the normal one, on the song page and in a paused game. It only changes how fast tiles fall, not the notes.
 - **Swipe:** a finger that slides into another column clicks the next tile there too. One finger can go on from tile to tile without lifting.
 - **Practice (`docs/practice.js`):** the song in parts of 8 bars, with how many tiles were missed in each last time (`S.slips`). A part plays over and over, at 60%, 80%, then full speed; it goes up when 92% are hit. The sound is stretched at the same pitch (short overlapping pieces, each moved so that its waves fit), and the tiles look as they always do. The result screen offers the part with the most misses. No scores are kept from it.
 - **Goals (`docs/goals.js`):** for each song and level the stars and two medals, every tile hit and every tile Perfect (`S.won`). They show on the result, on the level buttons and on a page with all songs. A score from before version 34 has no stars and says "played".

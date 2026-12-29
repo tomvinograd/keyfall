@@ -5,22 +5,20 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https://open.spotify.com; img-src 'self' data:; style-src 'self'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0d16">
+<meta name="theme-color" content="#101114">
 <meta name="description" content="Pick a song and play it as falling piano tiles.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Keyfall">
 <title>Keyfall</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon2-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon2.png">
-<link rel="preload" href="rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="unbounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="icon3-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon3.png">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="home">
 <main id="home">
-  <div id="rain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <header><h1>Keyfall</h1><button id="install" class="small" hidden>Install</button><a id="app" class="btn small" href="Keyfall.apk" download hidden>Get the app</a></header>
   <div id="coming" hidden><p role="status"></p><progress max="1" value="0" aria-label="Update"></progress></div>
   <button id="update" hidden>A new version is ready. Tap to update</button>
@@ -44,16 +42,15 @@
 </main>
 <main id="song">
   <header><button class="back small">Back</button><button id="forget" class="small">Remove</button></header>
-  <div class="card"><div id="art"></div><h1 id="title"></h1><p id="artist"></p></div>
+  <div class="card"><div id="art"></div><div><h1 id="title"></h1><p id="artist"></p></div></div>
   <p id="songMsg" class="msg" role="status" hidden></p>
   <div id="levels" role="radiogroup" aria-label="Difficulty">
     <button role="radio" data-l="easy"><b>Easy</b><span></span></button><button role="radio" data-l="normal"><b>Normal</b><span></span></button><button role="radio" data-l="hard"><b>Hard</b><span></span></button><button role="radio" data-l="extreme"><b>Extreme</b><span></span></button><button role="radio" data-l="mine" hidden><b>My map</b><span></span></button><button role="radio" data-l="dare" hidden><b></b><span></span></button>
   </div>
-  <label id="flicky" class="check"><input type="checkbox"><span><b>Flick notes</b> Some taps become flicks</span></label>
   <p id="beat" hidden></p>
   <button id="play" class="main big" disabled>Play</button>
   <div id="more"><button id="toDrill" disabled>Practice</button><button id="toEdit" disabled>Make my own map</button><button id="sendMap" hidden>Send my map</button></div>
-  <div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div>
+  <div class="panel"><label id="flicky" class="check"><input type="checkbox"><span><b>Flick notes</b> Some taps become flicks</span></label><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div></div>
   <p class="dim">Tiles come after the sound? Tap Earlier.</p>
 </main>
 <main id="goals">
@@ -73,11 +70,11 @@
 <main id="game">
   <div id="field">
     <canvas id="board"></canvas>
-    <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><b id="score">0</b><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span></div>
+    <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><div><b id="score">0</b><span id="run"></span></div><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span></div>
     <progress id="bar" max="1" value="0"></progress>
     <p id="hint"></p>
     <div id="count" hidden></div>
-    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div><div class="timing" id="shake"><p>Vibrate on a hit <b></b></p><button></button></div></div>
+    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="panel"><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div><div class="timing" id="shake"><p>Vibrate on a hit <b></b></p><button></button></div></div></div>
   </div>
 </main>
 <main id="edit">

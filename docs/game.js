@@ -39,7 +39,7 @@ function sync(hard) {
   if (hard || Math.abs(d) > 0.06) { G.a = real; G.b = p; } else G.a += d * 0.08;
 }
 function reset(o, notes) {
-  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], bits: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pluck: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] / (G.slow || 1) || closest(notes); setNotes(notes);
+  Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] / (G.slow || 1) || closest(notes); setNotes(notes);
   el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').className = ''; el('hint').textContent = 'Tap when the light in a tile is on the line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
@@ -122,7 +122,7 @@ function up(c, t) {
 }
 function held(n, t, c) {   // the end of a long tile: points for how much of it was held
   n.hit = 2;
-  const part = Math.max(0, Math.min(1, (t - n.from) / n.len)), full = part > 0.88 ? 1 : part; if (full === 1) { G.pluck = 1; buzz(10); if (!calm) sparks(c, 10, true, H * LINE); } G.score += Math.round(HOLD * full * boost(G.combo)); G.base += HOLD * full; n.held = full; hud();
+  const part = Math.max(0, Math.min(1, (t - n.from) / n.len)), full = part > 0.88 ? 1 : part; if (full === 1) { buzz(10); ring(n.path ? endCol(n) : c); } G.score += Math.round(HOLD * full * boost(G.combo)); G.base += HOLD * full; n.held = full; hud();
 }
 const STARS = [0.45, 0.7, 0.88], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function hud() { const s = G.max ? G.base / G.max : 0; [...el('got').children].forEach((e, i) => (e.className = s >= STARS[i] ? 'on' : '')); }

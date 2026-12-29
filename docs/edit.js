@@ -128,28 +128,28 @@ function show(now) {
   else if (P && P.mode === 'len' && P.y < 70 && E.pos < E.dur) { E.pos += 160 / E.v * d; drag(); }   // the end of a long tile at the top edge: the sheet moves on
   else if (Math.abs(E.fly) > 12 && !P) { E.pos = Math.max(0, Math.min(E.dur, E.pos + E.fly * d / E.v)); E.fly *= Math.exp(-d * 3.2); if (E.pos <= 0 || E.pos >= E.dur) E.fly = 0; } else E.fly = P ? E.fly : 0;
   const s = Math.min(2, devicePixelRatio || 1), cw = paper.clientWidth, ch = paper.clientHeight; if (!e2 || cw !== eW || ch !== eH || paper.width !== Math.round(cw * s)) { eW = cw; eH = ch; paper.width = Math.round(cw * s); paper.height = Math.round(ch * s); e2 = paper.getContext('2d'); e2.setTransform(s, 0, 0, s, 0, 0); }
-  const g = e2, w = eW / 4, h = hueOf(E.me.s), sky = g.createLinearGradient(0, 0, 0, eH), box = (x, a, ww, hh, r) => { g.beginPath(); g.roundRect(x, a, ww, Math.max(0, hh), Math.min(r, ww / 2, Math.max(0, hh / 2))); g.fill(); };
-  sky.addColorStop(0, hsl(h, 52, 9)); sky.addColorStop(1, hsl(h + 24, 58, 19)); g.fillStyle = sky; g.fillRect(0, 0, eW, eH);
+  const g = e2, w = eW / 4, C = inks(hueOf(E.me.s)), box = (x, a, ww, hh, r) => { g.beginPath(); g.roundRect(x, a, ww, Math.max(0, hh), Math.min(r, ww / 2, Math.max(0, hh / 2))); g.fill(); };
+  g.fillStyle = '#17191d'; g.fillRect(0, 0, eW, eH);
   const top = tOf(-40), low = tOf(eH + 40), div = E.div || 1;
   for (let i = spot(low); i + 1 < E.beats.length && E.beats[i] <= top; i++) for (let q = 0; q < div; q++) { const t = E.beats[i] + (E.beats[i + 1] - E.beats[i]) * q / div; if (t < 0 || t > E.dur) continue; g.fillStyle = q ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.38)'; g.fillRect(0, yOf(t) - (q ? 0.5 : 1), eW, q ? 1 : 2); }
   g.fillStyle = 'rgba(0,0,0,.45)'; if (yOf(0) + 20 < eH) g.fillRect(0, yOf(0) + 20, eW, eH); if (yOf(E.dur) - 20 > 0) g.fillRect(0, 0, eW, yOf(E.dur) - 20);
   g.fillStyle = 'rgba(255,255,255,.16)'; for (let c = 1; c < 4; c++) g.fillRect(c * w - 0.5, 0, 1, eH);
-  g.fillStyle = '#ffcf4a'; for (const n of E.me.maps.extreme) if (n.t > low && n.t < top) { box(0, yOf(n.t) - 2, 7, 4, 2); box(eW - 7, yOf(n.t) - 2, 7, 4, 2); }   // where the game heard a note
+  g.fillStyle = '#e9be62'; for (const n of E.me.maps.extreme) if (n.t > low && n.t < top) { box(0, yOf(n.t) - 2, 7, 4, 2); box(eW - 7, yOf(n.t) - 2, 7, 4, 2); }   // where the game heard a note
   const th = tall2(), tile = (n, sel) => {
     const b = yOf(n.t) + th / 2, a = yOf(n.t + n.len) - th / 2, x = (n.c + 0.12) * w, ww = w * 0.76; if (b < -50 || a > eH) return;
     if (n.path) {
       const to = yOf(n.t + n.len) - Math.max(0, th / 2 - 9), way = () => { g.beginPath(); g.moveTo((n.c + 0.5) * w, yOf(n.t)); n.path.forEach(([d], k) => { const m = half(n, k); for (let i = 0; i <= 12; i++) { const s = n.t + d - m + 2 * m * i / 12; g.lineTo((wayOf(n, s) + 0.5) * w, yOf(s)); } }); g.lineTo((endCol(n) + 0.5) * w, to); };
-      g.lineCap = g.lineJoin = 'round'; way(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = ww * 0.5 + 8; g.stroke(); } const q = h + LANE[endCol(n)]; g.strokeStyle = hsl(q, 62, light(q) - 20); g.lineWidth = ww * 0.5; g.stroke(); g.strokeStyle = hsl(q, 100, 88); g.lineWidth = 3; g.stroke();
-      if (sel) { g.fillStyle = '#fff'; box(x - 4, b - th - 4, ww + 8, th + 8, 13); }
-    } else if (sel) { g.fillStyle = '#fff'; box(x - 4, a - 4, ww + 8, b - a + 8, 13); } const k = h + LANE[n.c], ex = (endCol(n) + 0.5) * w, l = light(k), mid = b - th / 2, bh = Math.max(4, Math.min(12, th * 0.34));
-    if (n.len && !n.path) { g.fillStyle = hsl(k, 60, l - 24); box(x, a, ww, b - a, 10); g.fillStyle = hsl(k, 100, 86); box(x + ww / 2 - 2, a + 8, 4, mid - a - 8, 2); }
-    const body = g.createLinearGradient(0, mid - th / 2, 0, mid + th / 2); body.addColorStop(0, hsl(k, 62, l - 26)); body.addColorStop(0.5, hsl(k, 86, l)); body.addColorStop(1, hsl(k, 66, l - 28)); g.fillStyle = body; box(x, mid - th / 2, ww, th, 10); g.fillStyle = '#fff'; box(x + 6, mid - bh / 2, ww - 12, bh, 6);   // the light, as in the game
-    if (n.flick) { const q = Math.min(11, th * 0.42), e = n.flick > 0 ? x + ww : x; g.fillStyle = hsl(k, 100, 84); g.beginPath(); g.moveTo(e - 2 * n.flick, mid - q); g.lineTo(e + (q + 3) * n.flick, mid); g.lineTo(e - 2 * n.flick, mid + q); g.fill(); }
+      g.lineCap = g.lineJoin = 'round'; way(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = ww * 0.5 + 8; g.stroke(); } g.strokeStyle = C.mid; g.lineWidth = ww * 0.5; g.stroke();
+      if (sel) { g.fillStyle = '#fff'; box(x - 4, b - th - 4, ww + 8, th + 8, 9); }
+    } else if (sel) { g.fillStyle = '#fff'; box(x - 4, a - 4, ww + 8, b - a + 8, 9); } const ex = (endCol(n) + 0.5) * w, mid = b - th / 2, bh = Math.max(4, Math.min(12, th * 0.34));
+    if (n.len && !n.path) { g.fillStyle = C.mid; box(x, a, ww, b - a, 6); }
+    g.fillStyle = C.tile; box(x, mid - th / 2, ww, th, 6); g.fillStyle = '#fff'; box(x + 6, mid - bh / 2, ww - 12, bh, 3);   // the mark, as in the game
+    if (n.flick) { const q = Math.min(11, th * 0.42), e = n.flick > 0 ? x + ww : x; g.fillStyle = C.pressed; g.beginPath(); g.moveTo(e - 2 * n.flick, mid - q); g.lineTo(e + (q + 3) * n.flick, mid); g.lineTo(e - 2 * n.flick, mid + q); g.fill(); }
     if (sel) { const kx = ex, ky = a - KNOB; g.fillStyle = '#fff'; g.fillRect(kx - 2, ky, 4, KNOB - 4); g.beginPath(); g.arc(kx, ky, 13, 0, 7); g.fill(); g.strokeStyle = '#10202c'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(kx - 5, ky + 2); g.lineTo(kx, ky - 4); g.lineTo(kx + 5, ky + 2); g.stroke(); }
   };
   for (const n of E.notes) if (n !== E.sel && n.t < top && n.t + n.len > low) tile(n); if (E.sel) tile(E.sel, true);
   if (E.mode === 'rec') E.keys.forEach((k, c) => { if (!k) return; g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(c * w, 0, w, eH); tile(shape({ t: k.t, c, path: k.path.map(([at, to]) => [at - k.t, to]) }, Math.max(0, E.pos - k.t))); });
-  g.fillStyle = E.mode === 'rec' ? '#ff7a66' : '#fff'; g.fillRect(0, edge() - 1.5, eW, 3);
+  g.fillStyle = E.mode === 'rec' ? '#ff8b80' : '#fff'; g.fillRect(0, edge() - 1.5, eW, 3);
   if (document.activeElement !== $('seek') || E.mode || E.fly || P) $('seek').value = E.pos; $('where').textContent = `${clock(Math.floor(Math.max(0, E.pos)))} / ${clock(Math.floor(E.dur))}`;
   if (E.mode || Math.abs(E.fly) > 12 || (P && P.mode === 'len')) ask2();
 }

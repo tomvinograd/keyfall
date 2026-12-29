@@ -1,6 +1,6 @@
 // Finding songs, keeping them, and moving between the screens. Playing itself is in game.js.
 'use strict';
-const VERSION = 41, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
+const VERSION = 42, $ = (id) => document.getElementById(id), LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard', extreme: 'Extreme', mine: 'My map' };
 const APP = window.KeyfallApp;   // inside the Android app (android/)
 const about = (t) => ($('ver').textContent = 'Version ' + VERSION + (t ? ', ' + t : '')); about();
 
@@ -25,14 +25,19 @@ const db = (mode, f) => new Promise((ok, no) => {
 const at = () => document.body.dataset.screen;
 function go(s) { if (at() === 'home' && s !== 'home') history.pushState(1, ''); document.body.dataset.screen = s; scrollTo(0, 0); if (s === 'home') songsList(); }
 const home = () => { if (history.state === 1) history.back(); else { leave(); go('home'); } };
-const tint = (e, h) => { e.style.setProperty('--h', h); e.style.setProperty('--r', dusk(h)); }, paint = (s) => tint(document.documentElement, hueOf(s || S.songs[0] || DEMO));   // the home screen has the colour of the last song
+const tint = (e, h) => { const C = inks(h); for (const k of ['song', 'deep', 'mid']) e.style.setProperty('--' + k, C[k]); }, paint = (s) => tint(document.documentElement, hueOf(s || S.songs[0] || DEMO));   // the home screen has the colour of the last song
 const hueOf = (s) => s.hue ?? (s.id === 'demo' ? 200 : [...s.title].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 40));
 function leave() { trial = drill = null; paint(); stopGame(); if (ctx) ctx.suspend(); want = null; }
 addEventListener('popstate', () => { if (at() === 'edit') { history.pushState(1, ''); closeEditor(); } else if (at() === 'practice') { history.pushState(1, ''); go('song'); } else if (at() === 'game' && drill && (!G.on || !$('paused').hidden)) { history.pushState(1, ''); drilled(); } else if (at() === 'game' && trial !== null && !$('paused').hidden) { history.pushState(1, ''); tried(); } else if (at() === 'game' && G.on && $('paused').hidden) { history.pushState(1, ''); pauseGame(); } else { leave(); document.body.dataset.screen = 'home'; songsList(); fresh(); } });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = home));
 const say = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
 
-function pic(s) { const p = document.createElement('span'); p.className = 'pic'; tint(p, hueOf(s)); return p; }
+function pic(s) {   // a song's cover: a small piece of a map, its own for each song
+  const p = document.createElement('span'), NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'svg'); p.className = 'pic'; tint(p, hueOf(s)); g.setAttribute('viewBox', '0 0 100 100'); g.setAttribute('aria-hidden', 'true');
+  let q = [...s.title].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261); const any = (n) => { q = Math.imul(q ^ (q >>> 15), 2246822519) >>> 0; q = (q ^ (q >>> 13)) >>> 0; return q % n; }, white = any(4);
+  for (let c = 0; c < 4; c++) for (let y = -any(24), k = 0, one = 1 + any(2); y < 100; k++) { const h = [16, 16, 30, 48][any(4)], r = document.createElementNS(NS, 'rect'); for (const [a, v] of [['x', 9 + c * 21.5], ['y', y], ['width', 17.5], ['height', h], ['rx', 3]]) r.setAttribute(a, v); if (k === one) r.setAttribute('class', c === white ? 'b' : 'a'); g.append(r); y += h + 5 + any(3) * 9; }
+  p.append(g); return p;
+}
 function row(s, side, tap) {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('b'), a = document.createElement('span'), e = document.createElement('em');
   t.className = 't'; n.textContent = s.title; n.dir = a.dir = 'auto'; a.textContent = s.artist; e.textContent = side; t.append(n, a); b.append(pic(s), t, e); b.onclick = tap; li.append(b); return li;

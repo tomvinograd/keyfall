@@ -28,7 +28,7 @@ Play: https://tomvinograd.github.io/keyfall/
 - **Vibration:** a short one on every hit, felt at once also when Bluetooth sound is late. It can be turned off in a paused game. The Android app needs version 1.1 for it.
 - **Score:** 100, 70 or 40 a tile (within 45 ms, within 90 ms, or any time the tile touches the line), up to double for tiles in a row, and up to 50 for holding a long tile.
 
-`docs/` is the site: `analyze.js` turns sound into tiles, `game.js` plays them, `scene.js` draws them, `app.js` finds and keeps songs, `demo.js` is the built-in tune. The fonts are Rubik and Unbounded (SIL Open Font License).
+`docs/` is the site: `analyze.js` turns sound into tiles, `game.js` plays them, `scene.js` draws them, `app.js` finds and keeps songs, `demo.js` is the built-in tune. The fonts are Archivo and, for Hebrew, Heebo (SIL Open Font License).
 An update keeps the files that already arrived and tries again by itself; fonts and pictures are copied from the version before, so a changed one needs a new name.
 A change needs a new number in `sw.js` (CACHE) and `app.js` (VERSION). If it changes the tiles, also TILES in `app.js`: made tiles are kept on the device.
 

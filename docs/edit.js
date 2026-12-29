@@ -1,6 +1,5 @@
 // The map editor: the song as a long sheet with four columns. Tap = a tile; it snaps to the beat. Kept in IndexedDB as 'mine:' + song.
 'use strict';
-const clock = (sec) => Math.floor(sec / 60) + ':' + String(Math.round(sec) % 60).padStart(2, '0');
 const NEAR = 0.16;   // seconds: two tiles in one column are never closer, or one finger could not play them
 const E = { notes: [], back: [], fwd: [], beats: [], sel: null, pos: 0, dur: 0, v: 200, div: 2, mode: '', fly: 0, wait: 0 };   // mode: '' | 'play' | 'rec'
 const paper = $('paper'), hushed = () => { clearTimeout(E.tell); E.tell = 0; };

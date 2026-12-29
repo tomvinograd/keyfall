@@ -70,11 +70,11 @@
 <main id="game">
   <div id="field">
     <canvas id="board"></canvas>
-    <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><div><b id="score">0</b><span id="run"></span></div><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span></div>
+    <div id="hud"><button id="pause" aria-label="Pause"><i></i><i></i></button><div><b id="score">0</b><span id="run"></span></div><span id="got" role="img" aria-label="Stars"><i></i><i></i><i></i></span><span id="clock"></span></div>
     <progress id="bar" max="1" value="0"></progress>
     <p id="hint"></p>
     <div id="count" hidden></div>
-    <div id="paused" hidden><h2>Paused</h2><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="panel"><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div><div class="timing" id="shake"><p>Vibrate on a hit <b></b></p><button></button></div></div></div>
+    <div id="paused" hidden><h2>Paused</h2><p id="stops"></p><button id="resume" class="main big">Continue</button><button id="again1" class="big">Start over</button><button id="quit" class="big">Leave</button><div class="panel"><div class="timing" role="group" aria-label="Tile speed"><p>Tile speed <b class="fast"></b></p><button class="slower">Slower</button><button class="faster">Faster</button></div><div class="timing" role="group" aria-label="Tile timing"><p>Tile timing <b class="off"></b></p><button class="less">Earlier</button><button class="more">Later</button></div><div class="timing" id="shake"><p>Vibrate on a hit <b></b></p><button></button></div></div></div>
   </div>
 </main>
 <main id="edit">

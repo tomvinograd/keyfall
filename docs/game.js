@@ -40,7 +40,7 @@ function sync(hard) {
 }
 function reset(o, notes) {
   Object.assign(G, { mine: Symbol(), on: true, run: false, counting: null, score: 0, combo: 0, top: 0, base: 0, errs: [], tally: [0, 0, 0, 0], held: [null, null, null, null], ride: [], rings: [], flicks: [], fly: [], told: false, fx: [], flash: [0, 0, 0, 0], first: 0, now: -9, wave: null, heat: 0, pop: 0, hurt: 0, seen: 0, shown: -1, beat: 0, loud: 0, lost: null, mark: null, whole: false }, o); G.apart = APART[G.level] / (G.slow || 1) || closest(notes); setNotes(notes);
-  el('paused').hidden = el('count').hidden = true; el('hint').hidden = false; el('hint').className = ''; el('hint').textContent = 'Tap when the light in a tile is on the line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
+  el('paused').hidden = el('count').hidden = true; el('clock').textContent = ''; G.stops = []; el('hint').hidden = false; el('hint').className = ''; el('hint').textContent = 'Tap when the light in a tile is on the line. Tiles close together? Swipe across them.'; hud(); fit(); return G.mine;
 }
 function setNotes(notes) {
   G.notes = notes.map((n) => ({ ...n, hit: 0, held: 0 })); G.first = 0; G.max = notes.reduce((s, n) => s + 100 + (n.len ? HOLD : 0) + (n.path ? n.path.length * TURN : 0) + (n.flick ? FLICK : 0), 0);
@@ -55,7 +55,9 @@ async function startGame({ buffer, notes, level, offset, hue, onEnd, from = 0, s
 function go2() { if (G.run) return; G.run = true; sync(true); requestAnimationFrame(frame); }
 
 function stopGame() { if (G.src) { try { G.src.stop(); } catch {} G.src.disconnect(); G.src = null; } G.on = G.run = false; G.mine = null; }
-function pauseGame() { if (!G.on || !el('paused').hidden) return; G.held.forEach((n, c) => n && up(c, G.now)); G.ride.forEach(letGo); G.run = false; G.counting = null; ctx.suspend(); el('count').hidden = true; el('paused').hidden = false; el('resume').focus({ preventScroll: true }); }
+// the time in the song, so that a player can say where something is. Not in practice, where a piece of the song is played by itself
+const clock = (t) => { const s = Math.max(0, Math.floor(t)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, 0); }, timed = () => !(typeof drill !== 'undefined' && drill);
+function pauseGame() { if (!G.on || !el('paused').hidden) return; G.held.forEach((n, c) => n && up(c, G.now)); G.ride.forEach(letGo); G.run = false; G.counting = null; ctx.suspend(); el('count').hidden = true; el('paused').hidden = false; if (timed() && G.stops.at(-1) !== clock(G.now)) G.stops.push(clock(G.now)); el('paused').firstElementChild.textContent = timed() ? 'Paused at ' + clock(G.now) : 'Paused'; el('stops').textContent = G.stops.length > 1 ? 'You stopped at ' + G.stops.slice(-8).join(', ') : ''; el('resume').focus({ preventScroll: true }); }
 async function resumeGame() {
   if (!G.on) return; const me = G.counting = Symbol(); el('paused').hidden = true; el('count').hidden = false;
   for (const n of [3, 2, 1]) { el('count').textContent = n; await new Promise((z) => setTimeout(z, 650)); if (G.counting !== me || !G.on) return; }
@@ -144,7 +146,7 @@ function frame() {
   }
   G.held.forEach((n, c) => { if (n && t >= n.t + n.len) up(c, t); });
   if (!G.whole && !G.flicks.length && G.first === G.notes.length && G.tally[3] === 0 && G.notes.length > 9) { G.whole = true; G.mark = { at: performance.now(), big: '', text: 'Every tile!' }; }
-  el('bar').value = Math.max(0, Math.min(1, t / G.dur)); draw(t);
+  el('bar').value = Math.max(0, Math.min(1, t / G.dur)); if (timed() && el('clock').textContent !== clock(t)) el('clock').textContent = clock(t); draw(t);
   if (t > G.dur + 0.4) { finish(); return; }
   requestAnimationFrame(frame);
 }

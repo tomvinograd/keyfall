@@ -289,10 +289,10 @@ function lasting(x, peak, ons, band, edge) {
 // flicks = seconds between two flick tiles at least, free = the time after one before the next tile
 // gap = shortest time between tiles, rate = tiles a second, fall = seconds a tile needs to reach the line
 const LEVELS = {
-  easy: { same: 0.6, gap: 0.24, rate: 2.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.6, many: 20, free: 0.55, other: 0.5 },
-  normal: { same: 0.5, gap: 0.16, rate: 5.3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 1.1, many: 20, free: 0.4, other: 0.34 },
-  hard: { same: 0.42, gap: 0.11, rate: 6.6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.8, many: 20, free: 0.31, other: 0.25 },
-  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, many: 20, free: 0.25, other: 0.2 },
+  easy: { same: 0.6, gap: 0.24, rate: 2.7, fall: 1.7, w: [1.4, 0.8, 0.2], pairs: 0, holds: 0.4, hold: 3, turns: 1, bend: 0.42, flicks: 1.3, flick: 8, many: 20, free: 0.55, other: 0.5 },
+  normal: { same: 0.5, gap: 0.16, rate: 5.3, fall: 1.4, w: [1.3, 1, 0.55], pairs: 0.06, holds: 0.35, hold: 3, turns: 2, bend: 0.34, flicks: 0.85, flick: 13, many: 20, free: 0.4, other: 0.34 },
+  hard: { same: 0.42, gap: 0.11, rate: 6.6, fall: 1.25, w: [1.25, 1, 0.65], pairs: 0.08, holds: 0.3, hold: 3, faint: 0.7, turns: 3, bend: 0.25, flicks: 0.7, flick: 16, many: 20, free: 0.31, other: 0.25 },
+  extreme: { same: 0.36, gap: 0.08, rate: 9, fall: 1.15, w: [1.15, 1, 0.85], pairs: 0.12, holds: 0.3, hold: 3, faint: 0.7, turns: 4, bend: 0.21, flicks: 0.6, flick: 18, many: 20, free: 0.25, other: 0.2 },
 };
 const LONG = 0.36, HELD = 0.2;   // a shorter sound is an ordinary tile; a note that is heard to go on for LONG is held for HELD at least
 const FREE = 0.15;   // after a long tile: time to lift the finger
@@ -383,10 +383,15 @@ function kinds(L, C, { out, notes, flicks }, names, not) {
   // the end of the same phrase, or the same leap: that sound after the same one before it, as long after it. Every time, or not at all
   const after = (o) => { const p = tune[place.get(o) - 1]; return p ? `${names.get(o)}<${names.get(p)}` + Math.round((o.t - p.t) * 12) : ''; };
   for (const q of [...group(taps.filter((o) => place.has(o)), after)].filter(([k]) => k).map(([k, v]) => judge(k, v)).sort((a, b) => b.flick * b.sure * b.stands - a.flick * a.sure * a.stands)) if (q.flick > 0.5 && left > 0 && !elsewhere(q)) flick(q);
-  // still few of them: the sounds that stand out most, and come seldom enough to stay special
-  let more = 5 * L.dur / 60 - [...want.values()].filter((w) => w.flick).length; const still = taps.filter((o) => !want.get(o.k).flick);
-  const few = [...group(still, (o) => names.get(o))].map(([k, v]) => { const seen = v.map((o) => at.get(o.k)).filter(Boolean), gaps = v.slice(1).map((o, i) => o.t - v[i].t); return { key: k, all: v, stands: seen.reduce((a, o) => a + o.out, 0) / (seen.length || 1), ok: v.length > 1 && seen.length > v.length / 2 && mid(gaps) > 3 && Math.min(...gaps) >= C.flicks, dir: v.reduce((a, o) => a + (o.step || 0), 0) < 0 ? -1 : 1 }; });
-  for (const q of few.filter((q) => q.ok && q.stands > 0.75 && !not.has(q.key)).sort((a, b) => b.stands - a.stands)) if (q.all.length <= more) { flick(q); more -= q.all.length; }
+  // still few of them: the sounds that stand out most, first where there is no flick for a while, so that every part of the song has some
+  const inTime = (list) => list.map((o) => o.t).sort((a, b) => a - b), flicked = L.ons.filter((o) => (want.get(o.k) || {}).flick && at.has(o.k)), clash = (o, d) => flicked.some((q) => Math.abs(q.t - o.t) < d);
+  const held = out.filter((n) => n.len), under = (o) => held.some((n) => o.t > n.t + 0.02 && o.t < n.t + n.len + LIFT), before = (o) => { const i = notes.indexOf(o); return i > 0 ? o.p - notes[i - 1].p : 0; }; let more = C.flick * L.dur / 60 - flicked.length;
+  const could = [...group(rest.filter((o) => { const w = want.get(o.k); return o.last <= LONG && (!w || !(w.flick || w.hold)); }), (o) => names.get(o))].map(([key, all]) => {
+    const seen = all.map((o) => at.get(o.k)).filter(Boolean), n = seen.length || 1, t = inTime(seen), gaps = t.slice(1).map((v, i) => v - t[i]), up = seen.reduce((a, o) => a + (Math.sign(o.step || 0) || Math.sign(before(o)) / 2), 0);
+    return { key, all, seen, stands: seen.reduce((a, o) => a + o.out, 0) / n, leap: seen.reduce((a, o) => a + Math.min(1, Math.abs(o.step || 0) / 7), 0) / n, ok: seen.length > all.length / 2 && gaps.filter((v) => v >= C.flicks).length >= gaps.length * 0.8 && seen.filter(under).length <= n * 0.3, dir: up < 0 ? -1 : 1 };
+  }).filter((q) => q.ok && !not.has(q.key) && q.stands >= (q.all.length > 1 ? 0.6 : 0.7)).sort((a, b) => b.stands + 0.3 * b.leap - a.stands - 0.3 * a.leap);
+  for (const far of [4, 2, C.flicks]) for (const q of could) {
+    if (more < q.seen.length || q.used || q.seen.filter((o) => !clash(o, far)).length < q.seen.length * 0.7) continue; q.used = true; flick(q); flicked.push(...q.seen); more -= q.seen.length; }
   return want;
 }
 function build(L, level, want = new Map()) {

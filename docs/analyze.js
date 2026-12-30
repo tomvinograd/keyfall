@@ -329,6 +329,7 @@ const LONG = 0.36, HELD = 0.2;   // a shorter sound is an ordinary tile; a note 
 const FREE = 0.15;   // after a long tile: time to lift the finger
 const TAIL = 0.14, LIFT = 0.145;   // a slide goes on at least this long after its last bend, and then there is time to lift the finger
 const TONAL = 0.25;   // the starts of an even run bring new tones at least this much; a kick and a hi-hat in turn do not
+const CALM = 0.15;   // so much of a level's tiles a second is taken from the drums in the calmest parts
 const SHORT = 0.75;   // a slide over a busy riff is no longer than this
 const FAST = 0.5;   // the same sound again this soon: taps, depending on the sound
 const AGAIN = 0.58;   // two bars are the same phrase from here on; places that have nothing to do with each other are at about 0.1
@@ -464,23 +465,23 @@ function build(L, level, want = new Map(), flicking = false) {
     p.mel = p.mel || s.mel; p.sung = p.sung || s.sung; p.tune = true; p.tuned = Math.max(p.tuned, s.tuned); s.mel = s.sung = s.tune = false; weaker.add(s); });
   const stuck = (j, i) => { const o = row[j]; if (o.mel || special(o)) return false; for (const by of [-1, 1]) for (let k = j + by; row[k] && Math.abs(row[k].t - o.t) < C.gap; k += by) if (k !== i && own(row[k]) && beat(row[k]) > beat(o)) return true; return false; };   // a note too close to a stronger one gets no tile, so it pushes nothing away
   row.forEach((s, i) => { if (s.mel || special(s) || (own(s) && !s.fine)) return; if (s.fine && s.s < 1 && !own(s)) weaker.add(s); for (const by of [-1, 1]) for (let j = i + by; row[j] && Math.abs(row[j].t - s.t) < C.gap; j += by) if ((own(row[j]) && !row[j].fine && !stuck(j, i)) || beat(row[j]) > beat(s)) weaker.add(s); });
-  // an even run: in these 4 beats there is a clear start on every beat and between every two, all of much the same strength. It gets all of them, or where that is too much for the level all the beats, but never some here and some there
+  // an even run: in these 4 beats there is a clear start on every beat and between every two, all of much the same strength; a note of the tune may be softer. It gets all of them, or where that is too much for the level all the beats, but never some here and some there
   const even = new Set(), keep = new Set();
   const halves = row.filter((s) => s.half); let from4 = 0;
   for (let i = 0; i + 4 < beats.length; i++) {   // from any beat on
     while (from4 < halves.length && halves[from4].t < beats[i] - 0.05) from4++; const at = []; for (let q = from4; q < halves.length && halves[q].t < beats[i + 4] - 0.05; q++) at.push(halves[q]);
     const mid = at.map((s) => s.s).sort((a, b) => b - a)[3] || 0; if (mid < 1) continue;
-    const run = at.filter((s) => s.s >= Math.max(0.9, 0.4 * mid)); if (run.length >= 7 && run.filter((s) => s.tuned >= TONAL).length >= run.length - 2) for (const s of run) even.add(s.k);
+    const run = at.filter((s) => s.s >= Math.max(0.9, 0.4 * mid) || (own(s) && s.s >= 0.6 && s.tuned >= TONAL)); if (run.length >= 7 && run.filter((s) => s.tuned >= TONAL).length >= run.length - 2) for (const s of run) even.add(s.k);
   }
   for (let i = 0; i + 1 < beats.length; i += 4) {
     const a = i === 0 ? -1 : beats[i] - 0.05, z = i + 4 < beats.length ? beats[i + 4] - 0.05 : 1e9, here = spots.filter((s) => s.t >= a && s.t < z);
     const len = beats[Math.min(i + 4, beats.length - 1)] - beats[i], busy = here.reduce((x, s) => x + s.s, 0) / (len * avg || 1);
-    let drums = false; const big = L.full[i] ?? 0.5; let left = Math.max(1, Math.round(C.rate * len * clamp(0.4 + 0.6 * busy, 0.5, 1.35) * (0.5 + 1.1 * big)));   // calm parts have few tiles, big ones many
+    let drums = false; const big = L.full[i] ?? 0.5; let left = Math.max(1, Math.round(C.rate * len * clamp(0.4 + 0.6 * busy, 0.5, 1.35) * (1 + 0.6 * big)));   // calm parts have a little fewer tiles than big ones; the drums there fewer still, but not the tune
     const run = here.filter((s) => s.half && even.has(s.k)).sort((x, y) => x.t - y.t), inRun = (s) => run.length > 0 && s.t > run[0].t - 0.05 && s.t < run[run.length - 1].t + 0.05, step = (beats[i + 1] - beats[i]) / 2, all = left >= C.run * run.length / 8 && step >= C.gap, few = step < (C.near || QUICK), odd = (s) => Math.round((s.t - beats[i]) / step) % 4 === 3;   // few: only so many quick ones in a row, so always the same ones
     const first = new Set(run.filter((s) => s.main || (all && (!few || odd(s))))); left = Math.max(left, first.size); for (const s of first) keep.add(s.k);
     for (const s of here.sort((x, y) => special(y) - special(x) || !!y.mel - !!x.mel || first.has(y) - first.has(x) || (first.has(x) && !!y.main - !!x.main) || !!y.mel - !!x.mel || own(y) - own(x) || (own(x) ? like(y) - like(x) || !!x.fine - !!y.fine || y.w * y.tuned - x.w * x.tuned : beat(y) - beat(x) || like(y) - like(x) || rings(y) - rings(x) || y.w - x.w))) {
       if (inRun(s) && !first.has(s) && !special(s) && !s.mel && !(all && !few && own(s))) continue;
-      if (!own(s) && !special(s) && !first.has(s) && !drums) { let tune = 0; for (const o of notes) if (o.t >= a && o.t < z && own(o)) tune++; drums = true; if (tune >= 2) left = Math.round(left * C.fill); }
+      if (!own(s) && !special(s) && !first.has(s) && !drums) { let tune = 0; for (const o of notes) if (o.t >= a && o.t < z && own(o)) tune++; drums = true; left = Math.max(0, left - Math.round(C.rate * len * CALM * (1 - big))); if (tune >= 2) left = Math.round(left * C.fill); }
       if (!left && !special(s) && !s.mel) break;
       if ((weaker.has(s) && !first.has(s)) || notes.some((o) => Math.abs(o.t - s.t) < C.gap)) continue;
       if (rattles(notes, s.t, C.quick, C.near)) {   // too many quick ones: a note on the beat, or of the melody, takes the place of a weak one between the beats
@@ -503,7 +504,8 @@ function build(L, level, want = new Map(), flicking = false) {
   const riff = L.ons.filter((q) => (q.tune >= NOTE || even.has(q.k)) && q.s >= 0.9);
   let flowed = -9, quiet = -9;   // no tile before this: a finger is holding
   const made = new Map(), lengthLike = (o, l) => { const z = L.ons.find((q) => q.t > o.t + 0.06 && q.tone && q.s >= 1), v = overRiff(o, Math.min(l, (z ? z.t : L.dur) - o.t - FREE, nextOne(o) - o.t - FREE)); return v >= HELD && !twice(o, v) ? v : 0; };   // made: the tile for each sound
-  const glides = (t) => L.joins.filter((j) => !j.swoop && j.t > t - 0.5 && j.t < t + 5).length >= 4;   // here the lead goes over from note to note without a new start: that is the tune, and not the run under it
+  const over = L.joins.filter((j) => !j.swoop).map((j) => ({ t: j.t, own: L.ons.some((q) => q.s >= 0.9 && Math.abs(q.t - j.t) < 0.05) }));   // own: the next note has a clear start too
+  const glides = (t) => { const near = over.filter((j) => j.t > t - 0.5 && j.t < t + 5); return near.length >= 4 && near.filter((j) => j.own).length < 0.8 * near.length; };   // here the lead goes over from note to note without a new start: that is the tune, and not the run under it
   const overRiff = (o, len) => {   // notes go on and on: a hold is only for the lead over them, as long as it sings; over an even run there is none
     const under = riff.filter((q) => q.t > o.t + 0.06 && q.t < o.t + len + FREE - 0.02); if (under.length < 2 || under.length <= 1.5 * len) return len;
     if (!glides(o.t) && under.filter((q) => even.has(q.k)).length > 2 * len) return Math.min(len, under[0].t - o.t - FREE);

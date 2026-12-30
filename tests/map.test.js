@@ -1,7 +1,7 @@
 // The song-to-tiles part against tunes whose note times are known. node tests/map.test.js [one tempo | odd]; with nothing: all, side by side
 const A = require(process.env.ANALYZE || '../docs/analyze.js'), { listen, LEVELS, withFlicks } = A, plain = A.makeMap, FLICKS = /^(moves|same|back)$/.test(process.argv[2]) || process.env.FLICKS, makeMap = (L, lv) => (FLICKS ? withFlicks(L, lv, plain(L, lv)) : plain(L, lv)), { demoTune } = require('../docs/demo.js');
 const only = process.argv[2], TEMPOS = [84, 98, 112, 127, 140];
-if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140', 'pulse', 'run']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
+if (!only) { let bad = 0; for (const a of [...TEMPOS, 'odd', 'held', 'moves 100', 'moves 120', 'moves 140', 'same 100', 'same 120', 'same 140', 'back 100', 'back 124', 'back 140', 'build', 'lead 100', 'lead 124', 'lead 140', 'pulse', 'run', 'calm']) require('child_process').execFile(process.execPath, [__filename, ...String(a).split(' ')], (e, out) => { console.log(out); if (e) { bad = 1; } process.exitCode = bad; }); return; }
 // While a finger holds: only ordinary tiles, one at a time, never where the hold is or passes, and on the side of the free hand: right of a hold in the left half, left of one in the right half
 const during = (m, h) => m.filter((n) => n !== h && n.t >= h.t && n.t <= h.t + h.len), spot = (h, t) => { let c = h.c; for (const [d, to] of h.path || []) if (t >= h.t + d) c = to; return c; };
 const alone = (m, rest) => m.every((h) => { if (!h.len) return true; const on = during(m, h); return m.every((n) => n === h || !n.len || n.t + n.len < h.t || n.t > h.t + h.len + rest) && on.every((n, i) => !n.len && !n.flick && n.t - (i ? on[i - 1].t : h.t) >= 0.19 && !(h.path || []).some(([d]) => Math.abs(h.t + d - n.t) < 0.14)) && on.every((n) => (n.c - spot(h, n.t)) * (h.c < 2 ? 1 : -1) > 0); });
@@ -74,6 +74,13 @@ if (only === 'pulse') {   // a fast song that is easily heard at half its speed:
   for (const lv in LEVELS) {
     const m = makeMap(L, lv), has = (t) => m.some((n) => Math.abs(n.t - t) < 0.05 || (n.len && n.t < t && n.t + n.len > t)), part = (T) => T.filter(has).length / T.length, step = 60 / d.bpm / 2, on = m.filter((n) => { const u = (n.t - d.start) / step; return Math.abs(u - Math.round(u)) * step < 0.02; }).length / m.length;
     check(`  ${lv}: the tiles keep the beat`, on > 0.85, Math.round(on * 100) + '% on the beat or half of it'); check(`  ${lv}: the lead is in the tiles`, part(d.lead) > 0.85, Math.round(part(d.lead) * 100) + '%');
+  }
+}
+if (only === 'calm') {   // a soft tune in a calm part: it is followed all the way, no long tile covers it, and there are only a little fewer tiles than in the loud part
+  const d = require('./runtune.js')(true), L = listen(d.x), a = d.run[0], z = d.run[d.run.length - 1];
+  for (const lv in LEVELS) {
+    const m = makeMap(L, lv), has = d.run.filter((t) => m.some((n) => Math.abs(n.t - t) < 0.06)).length / d.run.length, rate = (p, q) => m.filter((n) => n.t >= p && n.t < q).length / (q - p), calm = rate(a, z), loud = rate(1, a - 1);
+    check(`  ${lv}: a soft tune in a calm part is followed`, has > { easy: 0.35, normal: 0.56, hard: 0.57, extreme: 0.85 }[lv], Math.round(has * 100) + '%'); check(`  ${lv}: a calm part has not many fewer tiles`, calm > 0.7 * loud, `${calm.toFixed(1)} a second, the loud part ${loud.toFixed(1)}`);
   }
 }
 if (only === 'run') {   // an even run of notes in a calm part gets all of them, or only the beats, or always the same ones: never some here and some there
